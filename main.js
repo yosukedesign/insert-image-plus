@@ -1146,9 +1146,11 @@ class ImageManagerView extends ItemView {
   async jumpToRef(srcPath, file) {
     const note = this.app.vault.getAbstractFileByPath(srcPath);
     if (!(note instanceof TFile)) return;
+    const leaf = this.app.workspace.getLeaf('tab');
+    // Excalidraw は行の概念が無い（eState を渡すと「要素が見つからない」と出る）→ そのまま開く
+    if (fileKind(note) === 'excalidraw') { await leaf.openFile(note); return; }
     const { removable } = this.plugin.collectRefsInNote(note, file);
     const line = removable.length > 0 ? removable[0].line : 0;
-    const leaf = this.app.workspace.getLeaf('tab');
     await leaf.openFile(note, { eState: { line } });
   }
 }
