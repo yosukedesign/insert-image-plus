@@ -134,6 +134,15 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     }
   }
 
+  // Excalidraw の図か（.excalidraw / .excalidraw.md の名前、または frontmatter の excalidraw-plugin キー）
+  isExcalidrawFile(file) {
+    if (!(file instanceof TFile)) return false;
+    if (fileKind(file) === 'excalidraw') return true;
+    if (file.extension !== 'md') return false;
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    return !!(fm && fm['excalidraw-plugin']);
+  }
+
   // Excalidrawプラグインの自動化API（無ければ null）
   getEA() {
     const p = this.app.plugins.plugins['obsidian-excalidraw-plugin'];
@@ -1148,7 +1157,7 @@ class ImageManagerView extends ItemView {
     if (!(note instanceof TFile)) return;
     const leaf = this.app.workspace.getLeaf('tab');
     // Excalidraw は行の概念が無い（eState を渡すと「要素が見つからない」と出る）→ そのまま開く
-    if (fileKind(note) === 'excalidraw') { await leaf.openFile(note); return; }
+    if (this.plugin.isExcalidrawFile(note)) { await leaf.openFile(note); return; }
     const { removable } = this.plugin.collectRefsInNote(note, file);
     const line = removable.length > 0 ? removable[0].line : 0;
     await leaf.openFile(note, { eState: { line } });
