@@ -40,7 +40,7 @@ Rename and Move require Obsidian's **Files & Links → Automatically update inte
 
 ## Install (manual, until listed)
 1. Create `<vault>/.obsidian/plugins/insert-image-plus/`.
-2. Copy `main.js`, `manifest.json`, `styles.css` from the latest release into it.
+2. Copy `main.js`, `manifest.json`, `styles.css` from the [latest release](https://github.com/yosukedesign/insert-image-plus/releases/latest) into it.
 3. Reload Obsidian and enable **Insert Image Plus** under Community plugins.
 
 ## Notes
