@@ -44,7 +44,7 @@ Rename and Move require Obsidian's **Files & Links → Automatically update inte
 3. Reload Obsidian and enable **Insert Image Plus** under Community plugins.
 
 ## Notes
-- WebP conversion uses the Canvas API and is available wherever the rendering engine can encode WebP (Chromium-based desktop and Android). On iOS the button is hidden.
+- WebP conversion uses the Canvas API and is available wherever the rendering engine can encode WebP (Chromium-based desktop and Android). On iOS the button is disabled.
 - "Open with default app" and "Show in system explorer" use desktop-only capabilities and are skipped gracefully elsewhere.
 
 ## License

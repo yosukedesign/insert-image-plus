@@ -428,6 +428,12 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-y: auto;
+}
+.yosuke-im-dmain,
+.yosuke-im-info,
+.yosuke-im-dhead {
+  flex-shrink: 0;
 }
 .yosuke-im-dhead {
   display: flex;
@@ -600,15 +606,31 @@
 
 /* 狭い画面 */
 @media (max-width: 760px) {
+  .yosuke-im-detailmodal {
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
   .yosuke-im-dmain {
     flex-direction: column;
+    min-height: 0;
   }
   .yosuke-im-side {
     flex: 0 0 auto;
     max-height: none;
+    overflow: visible;
   }
   .yosuke-im-stage {
-    max-height: 40vh;
+    flex: 0 0 auto;
+    min-height: 160px;
+    max-height: 38vh;
+  }
+  .yosuke-im-stage img,
+  .yosuke-im-stage .yosuke-ii-svg svg {
+    max-height: 38vh;
+  }
+  .yosuke-im-reflist {
+    max-height: none;
   }
   .yosuke-im-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
