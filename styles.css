@@ -681,7 +681,7 @@
 .yosuke-ii-guide-btn { margin-top: 8px; }
 /* はじめに：使う（アイコン＋名前を1行に、説明はその下に揃える） */
 .yosuke-ii-guide-tool {
-  display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 6px;
+  display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; gap: 6px 12px;
   align-items: center; padding: 12px 0; border-top: 1px solid var(--background-modifier-border);
 }
 .yosuke-ii-guide-tool:first-child { border-top: none; padding-top: 4px; }
