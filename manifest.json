@@ -1,10 +1,10 @@
 {
   "id": "insert-image-plus",
   "name": "Insert Image Plus",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minAppVersion": "1.0.0",
-  "description": "Insert images and Excalidraw drawings from a visual grid, grouped by filename prefix (icon, logo, ...). Includes a manager view to inspect references, rename, move, convert to WebP, and delete one file at a time.",
-  "author": "Yosuke",
+  "description": "Insert images and Excalidraw drawings from a visual grid, grouped by filename prefix (icon, logo, ...). Excalidraw drawings are detected by frontmatter and filtered by prefix. Includes a manager view to inspect references, rename, move, convert to WebP (original kept), and delete one unreferenced file at a time.",
+  "author": "Yosuke Tanji",
   "authorUrl": "https://github.com/yosukedesign",
   "isDesktopOnly": false
 }

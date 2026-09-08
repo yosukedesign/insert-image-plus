@@ -15,7 +15,7 @@
 
 const {
   Plugin, PluginSettingTab, Setting, FuzzySuggestModal, Modal, Notice,
-  MarkdownView, ItemView, TFile, TFolder, normalizePath, setIcon,
+  MarkdownView, ItemView, TFile, TFolder, normalizePath, setIcon, Platform,
 } = require('obsidian');
 
 // <img> でそのまま描画できる画像拡張子
@@ -24,18 +24,28 @@ const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp'];
 const WEBP_SOURCE_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'avif'];
 const PREFIX_SEP = ' - '; // 「接頭辞 - 内容.png」の区切り
 const MANAGER_VIEW_TYPE = 'yosuke-insert-image-manager';
+// Excalidraw サムネを描く上限（図のファイル＋埋め込み画像の合計・バイト）。超える図は 📐 のまま（重い図で待たせない・設定には出さない）
+const EXCALIDRAW_THUMB_MAX_BYTES = 5 * 1024 * 1024;
+// サムネ（SVG文字列）のキャッシュ上限（件数・古い順に捨てる）
+const SVG_CACHE_MAX = 120;
 
 const DEFAULT_SETTINGS = {
   folders: [],                  // 空＝Vault全体（フォルダで縛らないのが既定）
-  includeImages: true,          // png/jpg/svg…
-  includeExcalidraw: true,      // .excalidraw / .excalidraw.md
-  includeMd: false,             // 素の .md ノート（本文を埋め込み）
+  imageExts: [...IMAGE_EXTS],   // 対象にする画像の拡張子（拡張子ごとに ON/OFF。jpg と jpeg は一組）
+  includeExcalidraw: true,      // Excalidraw の図
+  excalidrawPrefixOnly: true,   // Excalidraw は下の接頭辞に一致する図だけ出す（作業場の図を一覧に流し込まない）
+  excalidrawPrefixes: ['icon', 'illustration', 'logo', 'stick', 'slide'],
+  excalidrawDetect: 'frontmatter', // 'name' = .excalidraw / .excalidraw.md の名前だけ / 'frontmatter' = 加えて frontmatter の excalidraw-plugin も見る
   insertFormat: 'transclusion', // 'transclusion' = ![[..]] / 'wikilink' = [[..]]
   defaultWidth: '',             // 例 "200" → ![[name|200]]（空なら幅なし）
+  excalidrawInsertSize: 0,      // Excalidraw キャンバスに置くときの長辺（px）・接頭辞に一致しないときの既定。0＝Excalidraw に任せる（長辺 500px まで縮小）
+  excalidrawInsertSizes: { icon: 180 }, // 接頭辞ごとの長辺（px）。例：icon は 180、slide/illustration は指定なし＝Excalidraw に任せる
   recentLimit: 40,
   recent: [],                   // 最近挿入したファイルパス（新しい順）
   batchSize: 80,                // グリッドの遅延ロード1回分
-  excalidrawThumbnails: false,  // Excalidrawをサムネ生成（重いので既定OFF）
+  pickerColumns: 5,             // 挿入ピッカーの横並び数（2〜8）・デスクトップ
+  pickerColumnsMobile: 3,       // 同・スマホ（Platform.isMobile のとき）
+  excalidrawThumbnails: true,   // Excalidrawをサムネ生成（5MB超の図は描かないので既定ON）
   // ── 管理画面 ──
   prefixMode: 'auto',           // 管理画面：'auto' = ファイル名から自動集計 / 'whitelist' = 指定の接頭辞のみ / 'off' = カテゴリ無し
   prefixWhitelist: [],          // 管理画面：prefixMode === 'whitelist' のときに出す接頭辞
@@ -45,13 +55,40 @@ const DEFAULT_SETTINGS = {
   webpQuality: 0.8,             // WebP変換の品質 0.1〜1.0
 };
 
-// ファイルの種別を判定
+// fileKind が設定と metadataCache を引くためのプラグイン参照（onload で入る）
+let pluginRef = null;
+
+// ファイルの種別を判定：'image' / 'excalidraw' / null（それ以外は対象外）
 function fileKind(file) {
   const ext = file.extension.toLowerCase();
   if (ext === 'excalidraw' || file.name.toLowerCase().endsWith('.excalidraw.md')) return 'excalidraw';
   if (IMAGE_EXTS.includes(ext)) return 'image';
-  if (ext === 'md') return 'md';
+  // 名前に .excalidraw が無い図（リネーム済み等）は frontmatter の excalidraw-plugin で拾う（設定で切替）
+  if (ext === 'md' && pluginRef && pluginRef.settings.excalidrawDetect === 'frontmatter') {
+    const fm = pluginRef.app.metadataCache.getFileCache(file)?.frontmatter;
+    if (fm && fm['excalidraw-plugin']) return 'excalidraw';
+  }
   return null;
+}
+
+// 参照1件のテキストを新しいリンク先へ書き換える。書けなければ null。
+// original＝本文に書かれている生の文字列（例：![[a.png|200]] / ![alt](sub%20dir/a%20b.png)）、link＝メタデータキャッシュが解釈したリンク先
+// ・Wikilink（[[…]]）は link をそのまま newTarget に置換（|幅 や #見出し は original 側に残る）
+// ・Markdown（[…](…)）は URL 部分だけを encodeURI(newTarget) に置換（空白・日本語を含む名前でも構文が壊れない）
+function rewriteRefText(original, link, newTarget) {
+  const isMarkdown = /^!?\[[^\]]*\]\(/.test(original);
+  if (isMarkdown) {
+    const m = original.match(/^(!?\[[^\]]*\]\()([^)]*)(\).*)$/s);
+    if (!m) return null;
+    let url = m[2];
+    const enc = encodeURI(link);
+    if (url.includes(enc)) url = url.replace(enc, encodeURI(newTarget));
+    else if (url.includes(link)) url = url.replace(link, encodeURI(newTarget));
+    else return null;
+    return m[1] + url + m[3];
+  }
+  if (!original.includes(link)) return null;
+  return original.replace(link, newTarget);
 }
 
 // 「接頭辞 - 内容」を分解（接頭辞が無ければ prefix: null）
@@ -75,8 +112,31 @@ function formatDate(ms) {
 
 module.exports = class YosukeInsertImagePlugin extends Plugin {
   async onload() {
+    pluginRef = this;
     await this.loadSettings();
-    this.svgCache = new Map(); // Excalidrawサムネ(SVGElement)のキャッシュ
+    this.svgCache = new Map();   // Excalidrawサムネ：path → SVG文字列（id付け替え前）。挿入順＝古い順（LRU）
+    this.svgVersion = new Map(); // path → 変更カウンタ。生成中に変更が入ったら結果を捨てる
+    this.svgSeq = 0;
+    this.thumbEA = null;         // サムネ専用の ExcalidrawAutomate（共有 ea は使わない）
+    this.thumbQueue = Promise.resolve(); // サムネ生成の直列化
+    // 図・埋め込み画像の変更でサムネを捨てる
+    this.registerEvent(this.app.vault.on('modify', (f) => this.onVaultChange(f)));
+    this.registerEvent(this.app.vault.on('delete', (f) => this.onVaultChange(f)));
+    this.registerEvent(this.app.vault.on('rename', (f, old) => this.onVaultChange(f, old)));
+    // 参照情報（resolvedLinks）の状態。削除の可否判断に使う。
+    //  ready … このプラグインが 'resolved'（参照解析の完了）を一度受けてから true。有効化時点では解析完了を確認する公開APIが無いので、
+    //          起動時ロードでも途中有効化でも「解析中に有効化」でも、必ず最初の 'resolved' を待つ（layoutReady 等から推定しない）。
+    //          途中有効化で何も変更が無いと 'resolved' が来ないことがある → 削除を止めたまま「ノートを1つ保存すると解析が走る」と案内する
+    //  dirty … ファイルの作成/変更/リネーム/削除の後、'resolved' が来るまで true（＝更新中。直前に足した参照が未反映かもしれない）
+    //  注意 … 監視しているのは Vault の保存イベント。エディタで入力中・未保存の参照は見えない（削除ダイアログで明記）
+    this.linksReady = false;
+    this.linksDirty = false;
+    const markDirty = () => { this.linksDirty = true; };
+    this.registerEvent(this.app.vault.on('create', markDirty));
+    this.registerEvent(this.app.vault.on('modify', markDirty));
+    this.registerEvent(this.app.vault.on('rename', markDirty));
+    this.registerEvent(this.app.vault.on('delete', markDirty));
+    this.registerEvent(this.app.metadataCache.on('resolved', () => { this.linksReady = true; this.linksDirty = false; }));
     this.webpSupported = null; // null=未判定 / true / false
     this.detectWebpSupport();
 
@@ -108,6 +168,14 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     });
 
     this.addSettingTab(new YosukeInsertImageSettingTab(this.app, this));
+  }
+
+  onunload() {
+    if (this.thumbEA && typeof this.thumbEA.destroy === 'function') { try { this.thumbEA.destroy(); } catch (e) { /* noop */ } }
+    this.thumbEA = null;
+    this.svgCache.clear();
+    this.svgVersion.clear();
+    pluginRef = null;
   }
 
   async openManager() {
@@ -143,10 +211,58 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     return !!(fm && fm['excalidraw-plugin']);
   }
 
-  // Excalidrawプラグインの自動化API（無ければ null）
+  // Excalidraw プラグインの共有 ExcalidrawAutomate（存在確認と、専用インスタンスを作る元にだけ使う。状態は触らない）
   getEA() {
     const p = this.app.plugins.plugins['obsidian-excalidraw-plugin'];
     return p ? p.ea : null;
+  }
+
+  // サムネ専用の EA。プラグイン生存中に1つ。要素を足さない（createSVG に読ませるだけ）ので、他プラグイン・自分の挿入と状態が混ざらない。
+  // getAPI（公開API・新しいインスタンスを返す）が無い古い Excalidraw では null＝サムネは描かない（共有 ea には戻らない）
+  getThumbEA() {
+    const base = this.getEA();
+    if (!base || typeof base.getAPI !== 'function') return null;
+    if (!this.thumbEA || this.thumbEA.destroyed) {
+      this.thumbEA = base.getAPI();
+    }
+    return this.thumbEA;
+  }
+
+  // サムネ生成は1本ずつ。Excalidraw の createSVG は渡した imagesDict に図の埋め込み画像を書き込む（実装で確認・2.27.2）ため、
+  // 並列に走らせると辞書を取り合う。→ 直列化し、毎回 clear()（elementsDict と imagesDict の両方を空にする・2.27.2 で確認）してから描き、
+  // 使い終わったらもう一度 clear() して画像を持ち続けない
+  thumbCreateSVG(path) {
+    const run = async () => {
+      const ea = this.getThumbEA();
+      if (!ea) return null;
+      ea.clear();
+      try {
+        return await ea.createSVG(path, false);
+      } finally {
+        ea.clear();
+      }
+    };
+    const p = this.thumbQueue.then(run, run);
+    this.thumbQueue = p.catch(() => {});
+    return p;
+  }
+
+  // 挿入専用の EA。操作ごとに作って使い終わったら destroy（挿入先 view と画像一覧を操作ごとに分離）
+  async withInsertEA(view, fn) {
+    const base = this.getEA();
+    if (!base) throw new Error('Excalidraw plugin not found');
+    if (typeof base.getAPI === 'function') {
+      const ea = base.getAPI(view);
+      try {
+        ea.reset();
+        ea.setView(view);
+        return await fn(ea);
+      } finally {
+        if (typeof ea.destroy === 'function') ea.destroy();
+      }
+    }
+    // 旧 Excalidraw（getAPI 無し）：共有 ea には戻らない（状態分離の方針）。通知して止める
+    throw new Error('EA_NO_GETAPI');
   }
 
   // いま挿入すべき先を判定：Excalidrawキャンバス優先、次にmdエディタ
@@ -158,9 +274,18 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     }
     const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (mdView && mdView.editor) {
-      return { mode: 'editor', editor: mdView.editor };
+      return { mode: 'editor', editor: mdView.editor, sourcePath: mdView.file ? mdView.file.path : '' };
     }
     return null;
+  }
+
+  // Excalidraw の図が「指定した接頭辞」に一致するか（大文字小文字は無視・末尾の .excalidraw は外して判定）
+  excalidrawPrefixMatches(file) {
+    const list = (this.settings.excalidrawPrefixes || []).map((x) => x.toLowerCase());
+    if (list.length === 0) return false;
+    const base = file.basename.replace(/\.excalidraw$/i, '');
+    const { prefix } = splitPrefix(base);
+    return !!prefix && list.includes(prefix.toLowerCase());
   }
 
   // 対象ファイル一覧（Vault全体 or 任意フォルダ＋種別トグルで絞る）
@@ -170,9 +295,9 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     return this.app.vault.getFiles().filter((f) => {
       const kind = fileKind(f);
       if (!kind) return false;
-      if (kind === 'image' && !s.includeImages) return false;
+      if (kind === 'image' && !(s.imageExts || []).includes(f.extension.toLowerCase())) return false;
       if (kind === 'excalidraw' && !s.includeExcalidraw) return false;
-      if (kind === 'md' && !s.includeMd) return false;
+      if (kind === 'excalidraw' && s.excalidrawPrefixOnly && !this.excalidrawPrefixMatches(f)) return false;
       if (folders.length === 0) return true; // Vault全体
       return folders.some((dir) => f.path === dir || f.path.startsWith(dir + '/'));
     });
@@ -200,6 +325,16 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
       return detected.filter(([p]) => allow.has(p));
     }
     return detected;
+  }
+
+  // 参照情報が使える状態か：解析完了済み かつ 更新中でない（未準備・更新中は削除を止める）
+  refsReady() {
+    return this.linksReady && !this.linksDirty;
+  }
+
+  // file を参照しているノートのパス一覧を「今」の resolvedLinks から作る（画面のキャッシュを使わない）
+  currentRefSources(file) {
+    return [...(this.buildReverseLinks().get(file.path) || [])].sort();
   }
 
   // ── 参照（被リンク）：metadataCache.resolvedLinks の逆引き ─────────────
@@ -245,53 +380,36 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   }
 
   // ノート本文から file への参照だけを消す（行が空になれば行ごと消す）
-  async removeRefsFromNote(noteFile, targetFile) {
-    const { removable } = this.collectRefsInNote(noteFile, targetFile);
-    if (removable.length === 0) return 0;
-    await this.app.vault.process(noteFile, (content) => {
-      let out = content;
-      // 後ろから消すとオフセットがずれない
-      for (const r of [...removable].sort((a, b) => b.start - a.start)) {
-        if (out.slice(r.start, r.end) !== r.original) continue; // キャッシュと本文がずれていたら触らない
-        out = out.slice(0, r.start) + out.slice(r.end);
-        const lineStart = out.lastIndexOf('\n', r.start - 1) + 1;
-        const nl = out.indexOf('\n', lineStart);
-        const lineEnd = nl === -1 ? out.length : nl;
-        const rest = out.slice(lineStart, lineEnd);
-        // 空行、または Excalidraw の「id: 」だけが残った行は行ごと消す
-        if (rest.trim() === '' || /^[0-9A-Za-z_-]+:\s*$/.test(rest)) {
-          out = out.slice(0, lineStart) + out.slice(nl === -1 ? lineEnd : lineEnd + 1);
-        }
-      }
-      return out;
-    });
-    return removable.length;
-  }
-
-  // ノート本文の file への参照を newFile に張り替える（WebP変換用）
+  // oldFile への参照を newFile へ張り替える。戻り値 { changed, failed, frontmatter }（changed＝実際に書き換えた数）
+  // ・Wikilink は fileToLinktext（曖昧なら経路付き）、Markdown リンクは encodeURI で書く
+  // ・書く前に「新しいリンク文字列がこのノートから newFile に解決するか」を確かめ、しなければ触らず failed に数える
   async retargetRefsInNote(noteFile, oldFile, newFile) {
-    const { removable } = this.collectRefsInNote(noteFile, oldFile);
-    if (removable.length === 0) return 0;
-    let changed = 0;
+    const { removable, frontmatter } = this.collectRefsInNote(noteFile, oldFile);
+    const res = { changed: 0, failed: 0, frontmatter };
+    if (removable.length === 0) return res;
+    const mc = this.app.metadataCache;
+    const resolves = (text) => {
+      const dest = mc.getFirstLinkpathDest(text, noteFile.path);
+      return !!dest && dest.path === newFile.path;
+    };
+    // 候補：fileToLinktext（設定に従う）→ 名前だけ → Vault絶対パス。最初に解決するものを使う
+    const candidates = [];
+    if (typeof mc.fileToLinktext === 'function') candidates.push(mc.fileToLinktext(newFile, noteFile.path, false));
+    candidates.push(newFile.name, newFile.path);
+    const newTarget = candidates.find((c) => c && resolves(c));
+    if (!newTarget) { res.failed = removable.length; return res; }
     await this.app.vault.process(noteFile, (content) => {
       let out = content;
       for (const r of [...removable].sort((a, b) => b.start - a.start)) {
-        if (out.slice(r.start, r.end) !== r.original) continue;
-        const newTarget = r.link.includes('/') ? newFile.path : newFile.name;
-        let replaced = null;
-        if (r.original.includes(r.link)) {
-          replaced = r.original.replace(r.link, newTarget);
-        } else {
-          const enc = encodeURI(r.link);
-          if (r.original.includes(enc)) replaced = r.original.replace(enc, encodeURI(newTarget));
-        }
-        if (replaced === null) continue;
+        if (out.slice(r.start, r.end) !== r.original) { res.failed++; continue; } // キャッシュと本文がずれていたら触らない
+        const replaced = rewriteRefText(r.original, r.link, newTarget);
+        if (replaced === null) { res.failed++; continue; }
         out = out.slice(0, r.start) + replaced + out.slice(r.end);
-        changed++;
+        res.changed++;
       }
       return out;
     });
-    return changed;
+    return res;
   }
 
   // 「内部リンクを自動更新」設定（非公開API。読めなければ null）
@@ -316,15 +434,14 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     const prefixes = this.visiblePrefixes(files, 'insert');
     const categories = [];
     if ((this.settings.recent || []).length > 0) {
-      categories.push({ id: '__recent__', label: '🕘 最近使った', count: this.settings.recent.length });
+      categories.push({ id: '__recent__', label: '最近使った', count: this.settings.recent.length });
     }
-    categories.push({ id: '__all__', label: '🔍 すべて', count: files.length });
+    categories.push({ id: '__all__', label: 'すべて', count: files.length });
 
     // 種別で絞る（有効かつ2種以上あるときだけ出す）
     const kindDefs = [
-      { kind: 'image', label: '🖼 画像だけ' },
-      { kind: 'excalidraw', label: '📐 Excalidraw だけ' },
-      { kind: 'md', label: '📄 ノートだけ' },
+      { kind: 'image', label: '画像' },
+      { kind: 'excalidraw', label: 'Excalidraw' },
     ];
     const kindCounts = {};
     for (const f of files) { const k = fileKind(f); kindCounts[k] = (kindCounts[k] || 0) + 1; }
@@ -372,17 +489,18 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     }).open();
   }
 
-  // 埋め込み用リンクターゲット（Excalidrawは .md を落とす）
-  linkTarget(file) {
-    const kind = fileKind(file);
-    if (kind === 'image') return file.name;          // 例：icon - foo.png
-    return file.basename;                             // 例：icon - foo.excalidraw / ノート名
+  // 埋め込み用リンクターゲット。同名ファイルが別フォルダにあっても取り違えないよう、
+  // Obsidian 公式の fileToLinktext（「新しいリンクの形式」設定に従い、曖昧なら経路付き）で作る。Excalidraw は .md を落とす
+  linkTarget(file, sourcePath = '') {
+    const mc = this.app.metadataCache;
+    if (mc && typeof mc.fileToLinktext === 'function') return mc.fileToLinktext(file, sourcePath || '', true);
+    return fileKind(file) === 'image' ? file.name : file.basename;
   }
 
   // 設定どおりの挿入テキスト
-  linkText(file) {
+  linkText(file, sourcePath = '') {
     const width = (this.settings.defaultWidth || '').trim();
-    const base = this.linkTarget(file);
+    const base = this.linkTarget(file, sourcePath);
     const inner = width ? `${base}|${width}` : base;
     return this.settings.insertFormat === 'wikilink' ? `[[${inner}]]` : `![[${inner}]]`;
   }
@@ -391,15 +509,28 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     if (target.mode === 'excalidraw') {
       this.insertToExcalidraw(target.view, file);
     } else {
-      this.insertToEditor(target.editor, file);
+      this.insertToEditor(target.editor, file, target.sourcePath);
     }
   }
 
   // mdエディタ：![[…]] をテキスト挿入
-  insertToEditor(editor, file) {
-    editor.replaceSelection(this.linkText(file));
+  insertToEditor(editor, file, sourcePath = '') {
+    editor.replaceSelection(this.linkText(file, sourcePath));
     this.pushRecent(file);
     new Notice(`挿入：${file.name}`);
+  }
+
+  // Excalidraw に置くときの長辺（px）。接頭辞ごとの指定 → 無ければ共通の既定。0＝Excalidraw に任せる
+  excalidrawInsertSizeFor(file) {
+    const base = file.basename.replace(/\.excalidraw$/i, '');
+    const { prefix } = splitPrefix(base);
+    const map = this.settings.excalidrawInsertSizes || {};
+    if (prefix) {
+      const key = Object.keys(map).find((k) => k.toLowerCase() === prefix.toLowerCase());
+      if (key !== undefined) { const n = parseInt(map[key], 10); if (!isNaN(n)) return n; }
+    }
+    const n = parseInt(this.settings.excalidrawInsertSize, 10);
+    return isNaN(n) ? 0 : n;
   }
 
   // Excalidrawキャンバス：画像エレメントとして配置
@@ -409,20 +540,32 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
       new Notice('Excalidrawプラグインが見つかりません。');
       return;
     }
-    if (fileKind(file) === 'md') {
-      new Notice('Excalidrawへはノート(.md)は配置できません。画像かExcalidrawを選んでください。');
-      return;
-    }
+    if (this.insertBusy) { new Notice('前の挿入が終わるまで待ってください。'); return; }
+    this.insertBusy = true;
     try {
-      ea.reset();
-      ea.setView(view);
-      await ea.addImage(0, 0, file, true, true);
-      await ea.addElementsToView(true, true);
+      await this.withInsertEA(view, async (ea) => {
+        // Excalidraw の addImage は「長辺 500px 超は 500px に縮小・以下はそのまま」の固定ルール。
+        // 既定 0＝Excalidraw に任せる（長辺 500px）。小さく置きたい人は設定で長辺を指定できる
+        const id = await ea.addImage(0, 0, file, true, true);
+        const size = this.excalidrawInsertSizeFor(file);
+        const el = id && typeof ea.getElement === 'function' ? ea.getElement(id) : null;
+        if (el && size > 0) {
+          const longest = Math.max(el.width || 0, el.height || 0);
+          if (longest > 0) { const k = size / longest; el.width = el.width * k; el.height = el.height * k; }
+        }
+        await ea.addElementsToView(true, true);
+      });
       this.pushRecent(file);
       new Notice(`Excalidrawに配置：${file.name}`);
     } catch (e) {
-      console.error('Insert Image Plus (Excalidraw) error:', e);
-      new Notice('Excalidrawへの配置に失敗しました。コンソールを確認してください。');
+      if (e && e.message === 'EA_NO_GETAPI') {
+        new Notice('お使いの Excalidraw プラグインが古く、独立した挿入 API（getAPI）がありません。Excalidraw を更新してからお試しください。');
+      } else {
+        console.error('Insert Image Plus (Excalidraw) error:', e);
+        new Notice('Excalidrawへの配置に失敗しました。コンソールを確認してください。');
+      }
+    } finally {
+      this.insertBusy = false;
     }
   }
 
@@ -433,11 +576,24 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     this.saveSettings();
   }
 
+  // Excalidraw の図の「重さ」＝ 図のファイル＋その図がリンクしている画像（## Embedded Files の [[…]]）の合計バイト。
+  // metadataCache.resolvedLinks を引くだけなのでファイルは開かない。md 本体が小さくても埋め込み画像が数十MBの図があるため、合計で見る。
+  excalidrawWeight(file) {
+    let total = (file.stat && file.stat.size) || 0;
+    const links = (this.app.metadataCache.resolvedLinks || {})[file.path] || {};
+    for (const target of Object.keys(links)) {
+      const t = this.app.vault.getAbstractFileByPath(target);
+      if (t instanceof TFile && t.stat) total += t.stat.size || 0;
+    }
+    return total;
+  }
+
   // ── サムネ描画（ピッカーと管理画面で共用） ────────────────
   // thumbEl に file のサムネを描く。img は遅延（io に登録）。
   renderThumb(thumbEl, file, io) {
     const kind = fileKind(file);
-    const wantExcaliThumb = kind === 'excalidraw' && this.settings.excalidrawThumbnails && this.getEA();
+    const tooHeavy = kind === 'excalidraw' && this.excalidrawWeight(file) > EXCALIDRAW_THUMB_MAX_BYTES;
+    const wantExcaliThumb = kind === 'excalidraw' && this.settings.excalidrawThumbnails && this.getEA() && !tooHeavy;
     if (kind === 'image') {
       const img = thumbEl.createEl('img');
       img.dataset.src = this.app.vault.getResourcePath(file);
@@ -446,12 +602,12 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     } else if (wantExcaliThumb) {
       thumbEl.addClass('yosuke-ii-thumb--placeholder');
       thumbEl.dataset.exPath = file.path;
-      thumbEl.createEl('div', { text: '📐', cls: 'yosuke-ii-emoji' });
+      thumbEl.createEl('div', { text: 'Excalidraw', cls: 'yosuke-ii-kind' });
       if (io) io.observe(thumbEl); else this.renderExcalidrawThumb(thumbEl);
     } else {
       thumbEl.addClass('yosuke-ii-thumb--placeholder');
-      thumbEl.createEl('div', { text: kind === 'excalidraw' ? '📐' : '📄', cls: 'yosuke-ii-emoji' });
-      thumbEl.createEl('div', { text: kind === 'excalidraw' ? 'Excalidraw' : 'Note', cls: 'yosuke-ii-kind' });
+      // 5MB超の図はサムネを描かない理由をカードに出す（「出ない」でなく「重いから出していない」と分かるように）
+      thumbEl.createEl('div', { text: tooHeavy ? '5MB超' : 'Excalidraw', cls: 'yosuke-ii-kind' });
     }
   }
 
@@ -464,30 +620,86 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     }
   }
 
-  // Excalidrawを createSVG でその場描画（メモリのみ・ファイル生成なし）。SVG要素をキャッシュして複製する
-  async renderExcalidrawThumb(thumb) {
+  // ── サムネキャッシュ：path → SVG文字列。LRU（件数上限）＋版（生成中の変更を捨てる）。失敗は保持しない ──
+  svgVersionOf(path) { return this.svgVersion.get(path) || 0; }
+  invalidateSvg(path) {
+    this.svgCache.delete(path);
+    this.svgVersion.set(path, this.svgVersionOf(path) + 1);
+  }
+  svgCacheGet(path) {
+    const v = this.svgCache.get(path);
+    if (v !== undefined) { this.svgCache.delete(path); this.svgCache.set(path, v); } // 触ったものを新しい側へ
+    return v;
+  }
+  svgCacheSet(path, xml) {
+    this.svgCache.set(path, xml);
+    while (this.svgCache.size > SVG_CACHE_MAX) this.svgCache.delete(this.svgCache.keys().next().value);
+  }
+  // Vault の変更：その図＋その画像を埋め込んでいる図のサムネを捨てる（リネームは旧パスも）
+  onVaultChange(file, oldPath) {
+    if (!file) return;
+    // 早期 return はしない：初回生成中（キャッシュも版も空）に来た変更も版を進めて、古い生成結果を採用させない
+    const paths = new Set([file.path]);
+    if (oldPath) paths.add(oldPath);
+    const rl = this.app.metadataCache.resolvedLinks || {};
+    for (const src of Object.keys(rl)) {
+      const t = rl[src];
+      if (t[file.path] || (oldPath && t[oldPath])) paths.add(src);
+    }
+    for (const p of paths) this.invalidateSvg(p);
+  }
+
+  // Excalidraw をサムネ専用 EA の createSVG でその場描画（メモリのみ・ファイル生成なし）
+  async renderExcalidrawThumb(thumb, attempt = 0) {
     const path = thumb.dataset.exPath;
-    const cache = this.svgCache;
-    try {
-      let svg = cache.get(path);
-      if (svg === undefined) {
-        const ea = this.getEA();
-        if (!ea) return;
-        svg = await ea.createSVG(path, false);
-        if (svg) {
-          svg.removeAttribute('width');
-          svg.removeAttribute('height');
-        }
-        cache.set(path, svg || null);
+    const ver = this.svgVersionOf(path);
+    let xml = this.svgCacheGet(path);
+    if (xml === undefined) {
+      if (!this.getThumbEA()) return;
+      let svg = null;
+      try {
+        svg = await this.thumbCreateSVG(path);
+      } catch (e) {
+        console.error('Insert Image Plus: Excalidrawサムネ生成エラー', path, e);
+        return; // 失敗はキャッシュしない（次に見えたときにもう一度試す）
       }
-      if (!svg) return; // 生成失敗はキャッシュ済み → 📐のまま
-      thumb.empty();
-      thumb.removeClass('yosuke-ii-thumb--placeholder');
-      const wrap = thumb.createDiv({ cls: 'yosuke-ii-svg' });
-      wrap.appendChild(svg.cloneNode(true));
+      if (!svg) return;
+      svg.removeAttribute('width');
+      svg.removeAttribute('height');
+      xml = new XMLSerializer().serializeToString(svg);
+      if (this.svgVersionOf(path) !== ver) {
+        // 生成中に図が変わった → 古い結果は画面にもキャッシュにも出さず、新しい版で描き直す（2回まで）
+        if (attempt < 2 && thumb.isConnected) return this.renderExcalidrawThumb(thumb, attempt + 1);
+        return;
+      }
+      this.svgCacheSet(path, xml);
+    }
+    if (!thumb.isConnected) return; // 画面が閉じていたら描かない
+    const el = this.isolateSvgIds(xml);
+    if (!el) return; // 隔離できない SVG は描かない（混線を防ぐ方を優先）＝プレースホルダーのまま
+    thumb.empty();
+    thumb.removeClass('yosuke-ii-thumb--placeholder');
+    const wrap = thumb.createDiv({ cls: 'yosuke-ii-svg' });
+    wrap.appendChild(el);
+  }
+
+  // Excalidraw の SVG は埋め込み画像を <symbol id="image-…"> ＋ <use href="#image-…"> で持つ。
+  // 同じ画面に何十枚もインラインで並べると id が重複し、ブラウザは最初の図の画像を全部の図に描いてしまう（画像の混線）。
+  // → 複製ごとに id と参照（href="#…" / url(#…)）を一意な接頭辞で書き換えて隔離する
+  // SVG文字列を受け取り、id を付け替えた要素を返す。失敗したら null（未隔離のまま描くことはしない）
+  isolateSvgIds(xml) {
+    const uid = 'ii' + (++this.svgSeq) + '-';
+    const out = xml
+      .replace(/\sid="([^"]+)"/g, (m, id) => ` id="${uid}${id}"`)
+      .replace(/(xlink:href|href)="#([^"]+)"/g, (m, attr, id) => `${attr}="#${uid}${id}"`)
+      .replace(/url\(#([^)]+)\)/g, (m, id) => `url(#${uid}${id})`);
+    try {
+      const doc = new DOMParser().parseFromString(out, 'image/svg+xml');
+      const el = doc.documentElement;
+      if (!el || el.nodeName === 'parsererror' || el.querySelector('parsererror')) return null;
+      return document.importNode(el, true);
     } catch (e) {
-      console.error('Insert Image Plus: Excalidrawサムネ生成エラー', path, e);
-      cache.set(path, null); // 二度目は試さない
+      return null;
     }
   }
 
@@ -509,7 +721,8 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   }
 
   async copyLink(file) {
-    const text = this.linkText(file);
+    const active = this.app.workspace.getActiveFile();
+    const text = this.linkText(file, active ? active.path : '');
     try {
       await navigator.clipboard.writeText(text);
       new Notice(`コピー：${text}`);
@@ -520,8 +733,9 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
 
   // リネーム（フォルダはそのまま。Obsidian がリンクを書き換える＝「内部リンクを自動更新」ON が前提）
   async renameFile(file, newBasenameWithoutExt) {
+    if (this.linksAutoUpdate() !== true) { new Notice('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけリネームできます（OFFだとリンクが切れるため）。'); return null; }
     const folder = file.parent && file.parent.path && file.parent.path !== '/' ? file.parent.path + '/' : '';
-    const ext = fileKind(file) === 'excalidraw' && file.extension === 'md' ? 'excalidraw.md' : file.extension;
+    const ext = file.name.toLowerCase().endsWith('.excalidraw.md') ? 'excalidraw.md' : file.extension;
     let base = newBasenameWithoutExt.trim();
     if (ext === 'excalidraw.md') base = base.replace(/\.excalidraw$/i, '');
     if (!base) { new Notice('ファイル名を入力してください。'); return null; }
@@ -536,6 +750,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
 
   // 移動（同名衝突は止める）
   async moveFile(file, folder) {
+    if (this.linksAutoUpdate() !== true) { new Notice('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけ移動できます（OFFだとリンクが切れるため）。'); return null; }
     const dir = folder.path === '/' ? '' : folder.path + '/';
     const newPath = normalizePath(`${dir}${file.name}`);
     if (newPath === file.path) { new Notice('すでにそのフォルダにあります。'); return file; }
@@ -545,8 +760,8 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     return this.app.vault.getAbstractFileByPath(newPath);
   }
 
-  // WebP変換：新ファイル作成 → 参照を張り替え → 元をゴミ箱へ
-  async convertToWebp(file, refSources) {
+  // WebP変換：新ファイル作成 → 参照を張り替え（実行直前に取り直す）。元画像は常に残す（検出できない参照があり得るため、消す判断はしない）
+  async convertToWebp(file) {
     const ext = file.extension.toLowerCase();
     if (!WEBP_SOURCE_EXTS.includes(ext)) { new Notice(`この形式は変換しません：${file.name}`); return null; }
     if (this.webpSupported === false) { new Notice('この環境の描画エンジンはWebP書き出しに対応していません。'); return null; }
@@ -566,13 +781,16 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
       n++;
     }
     const newFile = await this.app.vault.createBinary(newPath, buf);
-    let changed = 0;
-    for (const srcPath of refSources || []) {
+    // 参照は実行直前に取り直す（確認ダイアログを出している間に変わり得る）
+    const refSources = [...(this.buildReverseLinks().get(file.path) || [])];
+    const sum = { changed: 0, failed: 0, frontmatter: 0 };
+    for (const srcPath of refSources) {
       const note = this.app.vault.getAbstractFileByPath(srcPath);
-      if (note instanceof TFile) changed += await this.retargetRefsInNote(note, file, newFile);
+      if (!(note instanceof TFile)) continue;
+      const r = await this.retargetRefsInNote(note, file, newFile);
+      sum.changed += r.changed; sum.failed += r.failed; sum.frontmatter += r.frontmatter;
     }
-    await this.app.fileManager.trashFile(file);
-    new Notice(`WebPに変換：${newFile.name}（${humanSize(buf.byteLength)}・参照 ${changed} 件を更新）`);
+    new Notice(`WebPに変換：${newFile.name}（${humanSize(buf.byteLength)}・参照 ${sum.changed} 件を更新${sum.failed ? `・${sum.failed} 件は未更新` : ''}${sum.frontmatter ? `・frontmatter の参照 ${sum.frontmatter} 件は手で直してください` : ''}・元の画像は残しています）`);
     return newFile;
   }
 
@@ -597,11 +815,17 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     await this.app.fileManager.trashFile(file);
     this.settings.recent = (this.settings.recent || []).filter((p) => p !== file.path);
     await this.saveSettings();
-    new Notice(`削除：${file.name}`);
+    new Notice(`削除：${file.name}（Obsidian の削除設定に従って処理しました）`);
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const data = (await this.loadData()) || {};
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+    // v0.2.0 の includeImages（1トグル）→ imageExts（拡張子ごと）へ移行
+    if (!Array.isArray(data.imageExts)) this.settings.imageExts = data.includeImages === false ? [] : [...IMAGE_EXTS];
+    delete this.settings.includeImages;
+    delete this.settings.includeMd;
+    delete this.settings.webpDeleteOriginal; // v0.3.0：WebP変換後の元画像は常に残す（設定を廃止）
   }
 
   async saveSettings() {
@@ -660,7 +884,12 @@ class ImageGridModal extends Modal {
     });
 
     this.grid = contentEl.createEl('div', { cls: 'yosuke-ii-grid' });
-    this.sentinel = contentEl.createEl('div', { cls: 'yosuke-ii-sentinel' });
+    const isMobile = !!(Platform && Platform.isMobile);
+    const raw = isMobile ? this.plugin.settings.pickerColumnsMobile : this.plugin.settings.pickerColumns;
+    const cols = Math.min(8, Math.max(2, parseInt(raw, 10) || (isMobile ? 3 : 5)));
+    this.grid.style.setProperty('--yosuke-ii-cols', String(cols));
+    // 追加読み込みの目印は「スクロールする要素＝grid」の中に置く（外だと IntersectionObserver の root から見えず発火しない）
+    this.sentinel = this.grid.createEl('div', { cls: 'yosuke-ii-sentinel' });
 
     this.io = new IntersectionObserver((entries) => {
       for (const ent of entries) {
@@ -684,6 +913,7 @@ class ImageGridModal extends Modal {
     const q = (this.search.value || '').toLowerCase().trim();
     this.rendered = 0;
     this.grid.empty();
+    this.grid.appendChild(this.sentinel); // 検索で一覧を消しても目印は残す
 
     // 件数が多いカテゴリ（実質「すべて」）は検索ファースト
     const SEARCH_FIRST_THRESHOLD = 300;
@@ -711,6 +941,12 @@ class ImageGridModal extends Modal {
       this.renderCell(this.filtered[i]);
     }
     this.rendered = end;
+    this.grid.appendChild(this.sentinel); // 目印を常に末尾へ
+    // まだ残りがあり、目印が見えたままなら次のバッチへ（observe し直すと現状で1回コールバックが来る）
+    if (this.rendered < this.filtered.length && this.sentinelIo) {
+      this.sentinelIo.unobserve(this.sentinel);
+      this.sentinelIo.observe(this.sentinel);
+    }
   }
 
   renderCell(file) {
@@ -845,7 +1081,8 @@ class ImageManagerView extends ItemView {
   }
 
   async handleDrop(files) {
-    const images = files.filter((f) => IMAGE_EXTS.includes((f.name.split('.').pop() || '').toLowerCase()));
+    const exts = this.plugin.settings.imageExts || [];
+    const images = files.filter((f) => exts.includes((f.name.split('.').pop() || '').toLowerCase()));
     if (images.length === 0) {
       new Notice('画像ファイル（png / jpg / svg / webp / gif / avif / bmp）だけ追加できます。');
       return;
@@ -1035,6 +1272,10 @@ class ImageManagerView extends ItemView {
     const end = Math.min(this.rendered + batch, this.filtered.length);
     for (let i = this.rendered; i < end; i++) this.renderCell(this.filtered[i]);
     this.rendered = end;
+    if (this.rendered < this.filtered.length && this.sentinelIo && this.sentinel) {
+      this.sentinelIo.unobserve(this.sentinel);
+      this.sentinelIo.observe(this.sentinel);
+    }
   }
 
   renderCell(file) {
@@ -1113,42 +1354,43 @@ class ImageManagerView extends ItemView {
     const refs = this.refSources(file);
     const lines = [
       `${file.name} を WebP に変換します。`,
-      `参照 ${refs.length} 件のリンクを新しいファイル名に張り替え、元ファイルはゴミ箱へ移します。`,
+      `参照 ${refs.length} 件のリンクを新しいファイル名に張り替えます（書き換えられなかった分はそのまま残り、件数でお知らせします）。`,
+      '元ファイルは残します（このプラグインは元画像を消しません）。',
       `品質：${Math.round((Number(this.plugin.settings.webpQuality) || 0.8) * 100)}%（設定で変更できます）`,
     ];
     new ConfirmModal(this.app, 'WebPに変換', lines, refs, 'WebPに変換', async () => {
-      const nf = await this.plugin.convertToWebp(file, refs);
+      const nf = await this.plugin.convertToWebp(file);
       if (after) after(nf instanceof TFile ? nf : null);
     }).open();
   }
 
+  // 削除：検出できた参照が 0 件のときだけ。表示時と実行直前の両方で参照を取り直し、参照情報が未準備なら止める。
+  // 削除方式は Obsidian の「削除したファイル」設定に従う（システムのゴミ箱／.trash／完全削除）ため「戻せる」とは言わない
   confirmDelete(file, after) {
-    const sources = this.refSources(file);
-    let fmCount = 0;
-    for (const src of sources) {
-      const note = this.app.vault.getAbstractFileByPath(src);
-      if (note instanceof TFile) fmCount += this.plugin.collectRefsInNote(note, file).frontmatter;
-    }
-    if (fmCount > 0) {
-      new Notice(`frontmatter 内の参照が ${fmCount} 件あります。手で外してから削除してください。`);
+    if (!this.plugin.refsReady()) {
+      new Notice(this.plugin.linksDirty
+        ? '参照情報を更新中です。少し待ってからもう一度お試しください。'
+        : '参照情報の解析完了をまだ確認できていません。どれかノートを1つ保存すると解析が走り、完了後に削除できるようになります。');
       return;
     }
-    const lines = sources.length === 0
-      ? [`${file.name} をゴミ箱へ移します。`]
-      : [`このファイルは ${sources.length} 件のノートから参照されています。`,
-         `参照（リンク・埋め込み）を消してから ${file.name} をゴミ箱へ移します。`,
-         'Canvas / frontmatterの素の文字列 / コードブロック内の参照は消えません。'];
-    new ConfirmModal(this.app, sources.length === 0 ? '削除' : '参照も消して削除', lines, sources,
-      sources.length === 0 ? '削除する' : '参照を消して削除する', async () => {
-        let removed = 0;
-        for (const src of sources) {
-          const note = this.app.vault.getAbstractFileByPath(src);
-          if (note instanceof TFile) removed += await this.plugin.removeRefsFromNote(note, file);
-        }
-        await this.plugin.trashFile(file);
-        if (sources.length > 0) new Notice(`参照 ${removed} 件を消しました`);
-        if (after) after(null);
-      }, true).open();
+    const sources = this.plugin.currentRefSources(file);
+    if (sources.length > 0) {
+      new Notice(`${sources.length} 件のノートから参照されているため削除しません。参照を外してからお試しください。`);
+      return;
+    }
+    const lines = [
+      `${file.name} を削除します。`,
+      'Obsidian の「削除したファイル」設定に従います（システムのゴミ箱／Vault内 .trash／完全削除）。',
+      '検出できた参照は 0 件です。ただし Canvas・frontmatter の素の文字列・コードブロック内の参照、エディタで入力中でまだ保存されていない参照は検出できません。',
+    ];
+    new ConfirmModal(this.app, '削除', lines, [], '削除する', async () => {
+      // 実行直前にもう一度確認（ダイアログを開いている間に参照が付いたり、参照情報が変わったりし得る）
+      if (!this.plugin.refsReady()) { new Notice('参照情報の準備が終わっていないため削除しません。'); if (after) after(file); return; }
+      const now = this.plugin.currentRefSources(file);
+      if (now.length > 0) { new Notice(`削除直前に ${now.length} 件の参照が見つかったため削除しません。`); if (after) after(file); return; }
+      await this.plugin.trashFile(file);
+      if (after) after(null);
+    }, true).open();
   }
 
   // 参照ノートを開き、該当行へ
@@ -1319,10 +1561,9 @@ class DetailModal extends Modal {
 
     act.createDiv({ cls: 'yosuke-im-section', text: '削除' });
     if (refs.length === 0) {
-      btn('削除（ゴミ箱へ）', 'trash', () => this.view.confirmDelete(file, after), { danger: true });
+      btn('削除（Obsidian の削除設定に従う）', 'trash', () => this.view.confirmDelete(file, after), { danger: true });
     } else {
-      btn('削除', 'trash', null, { disabled: true, reason: `参照が ${refs.length} 件あるため削除できません` });
-      btn('参照も消して削除…', 'trash-2', () => this.view.confirmDelete(file, after), { danger: true });
+      btn('削除', 'trash', null, { disabled: true, reason: `参照が ${refs.length} 件あるため削除できません。参照を外してからお試しください` });
     }
 
     // 詳細
@@ -1389,7 +1630,7 @@ class RenameModal extends Modal {
       const b = bodyInput.value.trim();
       return p ? `${p}${PREFIX_SEP}${b}` : b;
     };
-    const ext = fileKind(this.file) === 'excalidraw' && this.file.extension === 'md' ? 'excalidraw.md' : this.file.extension;
+    const ext = this.file.name.toLowerCase().endsWith('.excalidraw.md') ? 'excalidraw.md' : this.file.extension;
     const updatePreview = () => preview.setText(`→ ${compose()}.${ext}`);
     newPrefix.addEventListener('input', updatePreview);
     bodyInput.addEventListener('input', updatePreview);
@@ -1456,86 +1697,97 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  // 「はじめに」：セットアップガイド。手でチェックせず、Vault の実状態から「済み／まだ」を自動で出す
+  renderGuide(containerEl) {
+    const plugin = this.plugin;
+    const files = plugin.getSourceFiles();
+    const withPrefix = files.filter((f) => !!splitPrefix(f.basename.replace(/\.excalidraw$/i, '')).prefix);
+    const images = files.filter((f) => fileKind(f) === 'image');
+    const drawings = files.filter((f) => fileKind(f) === 'excalidraw');
+    const hasEA = !!plugin.getEA();
+    const goTab = (id) => { this.activeTab = id; this.display(); };
+
+    const intro = containerEl.createDiv({ cls: 'yosuke-ii-guide-intro' });
+    intro.createEl('p', { text: 'ファイル名の頭に「接頭辞 - 」を付けるだけで、画像と Excalidraw の図がカテゴリ分けされ、一覧から選んで挿入できます。設定はこの3つだけ押さえれば使えます。' });
+
+    const card = (n, title, lines, status, btnLabel, tabId) => {
+      const el = containerEl.createDiv({ cls: 'yosuke-ii-guide-card' + (status.done ? ' is-done' : '') });
+      const head = el.createDiv({ cls: 'yosuke-ii-guide-head' });
+      head.createSpan({ text: String(n), cls: 'yosuke-ii-guide-num' });
+      head.createSpan({ text: title, cls: 'yosuke-ii-guide-title' });
+      const st = head.createSpan({ text: status.text, cls: 'yosuke-ii-guide-status' + (status.done ? ' is-done' : '') });
+      st.setAttr('aria-label', status.done ? '済み' : 'まだ');
+      const body = el.createDiv({ cls: 'yosuke-ii-guide-body' });
+      for (const line of lines) body.createEl('p', { text: line });
+      if (btnLabel) {
+        const b = body.createEl('button', { text: btnLabel, cls: 'yosuke-ii-guide-btn' });
+        b.addEventListener('click', () => goTab(tabId));
+      }
+    };
+
+    card(1, '名前で分ける', [
+      '「icon - 矢印.png」「illustration - 図解の流れ.md」のように、名前の頭に「接頭辞 - 」を付けます。',
+      '接頭辞がそのまま一覧のカテゴリになります。まだ付いていないファイルは「画像を管理する」のリネームで付けられます。',
+    ], withPrefix.length > 0
+      ? { done: true, text: `接頭辞付き ${withPrefix.length} 枚` }
+      : { done: false, text: '接頭辞付きのファイルがまだありません' },
+    '画像の種類を選ぶ', 'general');
+
+    card(2, 'Excalidraw の図も候補にする', [
+      'コミュニティプラグイン「Excalidraw」が必要です。',
+      '図は接頭辞（icon / illustration など）が付いたものだけ候補になります。作業中の図は一覧に混ざりません。',
+    ], !hasEA
+      ? { done: false, text: 'Excalidraw プラグインが見つかりません' }
+      : (drawings.length > 0 ? { done: true, text: `候補の図 ${drawings.length} 枚` } : { done: false, text: '候補になる図がまだありません' }),
+    '図の候補を選ぶ', 'general');
+
+    // 3：使う（リボンの2アイコン。実物のアイコンを名前の横に描いて「どれか」を分からせる）
+    card(3, '使う', [], { done: images.length + drawings.length > 0, text: `画像 ${images.length} 枚 / 図 ${drawings.length} 枚` }, null, null);
+    const useBody = containerEl.lastElementChild.querySelector('.yosuke-ii-guide-body');
+    const tool = (icon, name, steps, items, command) => {
+      const box = useBody.createDiv({ cls: 'yosuke-ii-guide-tool' });
+      const ic = box.createDiv({ cls: 'yosuke-ii-guide-tool-icon' });
+      setIcon(ic, icon);
+      box.createDiv({ text: name, cls: 'yosuke-ii-guide-tool-name' });
+      const body = box.createDiv({ cls: 'yosuke-ii-guide-tool-body' });
+      for (const st of steps) body.createDiv({ text: st, cls: 'yosuke-ii-guide-tool-step' });
+      if (items) {
+        const ul = body.createEl('ul', { cls: 'yosuke-ii-guide-list' });
+        for (const it of items) ul.createEl('li', { text: it });
+      }
+      body.createDiv({ text: `コマンドパレットからも呼べます：「${command}」。ホットキーは 設定 → ホットキー で付けられます。`, cls: 'yosuke-ii-guide-note' });
+    };
+    tool('image-plus', '画像を挿入する', [
+      'ノートか Excalidraw を開いて、左のリボンのこのアイコンを押す',
+      '→ カテゴリを選ぶ → 1枚選ぶ → その場に入る',
+    ], null, 'Insert Image Plus: 画像を挿入する');
+    tool('gallery-thumbnails', '画像を管理する', [
+      '左のリボンのこのアイコンを押すと、画像と図の一覧がタブで開く',
+      '1枚ずつ手入れする（一括操作はない）',
+    ], [
+      'Finder から画像を落とす → 接頭辞を選んで保存',
+      'リネーム（接頭辞を付け直す）',
+      'フォルダへ移動',
+      'WebP に変換（元の画像は残す）',
+      '削除（検出できた参照が 0 件のときだけ・Obsidian の削除設定に従う）',
+      'どのノートで使っているか（参照）を見る',
+    ], 'Insert Image Plus: 画像を管理する');
+  }
+
   display() {
-    const { containerEl } = this;
-    containerEl.empty();
+    const root = this.containerEl;
+    root.empty();
 
-    // 種別トグル
-    new Setting(containerEl).setName('対象にする種別').setHeading();
-    new Setting(containerEl)
-      .setName('画像（png / jpg / svg / webp / gif / avif / bmp）')
-      .addToggle((t) => t.setValue(this.plugin.settings.includeImages).onChange(async (v) => {
-        this.plugin.settings.includeImages = v; await this.plugin.saveSettings();
-      }));
-    new Setting(containerEl)
-      .setName('Excalidraw（.excalidraw / .excalidraw.md）')
-      .setDesc('埋め込むと図がそのまま描画される。')
-      .addToggle((t) => t.setValue(this.plugin.settings.includeExcalidraw).onChange(async (v) => {
-        this.plugin.settings.includeExcalidraw = v; await this.plugin.saveSettings();
-      }));
-    new Setting(containerEl)
-      .setName('ノート（.md）')
-      .setDesc('ONにするとmdノートも候補に。![[ノート]] で本文を埋め込む。数が多くノイズになりやすいので既定OFF。')
-      .addToggle((t) => t.setValue(this.plugin.settings.includeMd).onChange(async (v) => {
-        this.plugin.settings.includeMd = v; await this.plugin.saveSettings();
-      }));
-    new Setting(containerEl)
-      .setName('Excalidrawのサムネを表示')
-      .setDesc('図をその場で描画してサムネにします。ファイルは作りません（メモリ上のみ）。図が多いフォルダでは表示に少し時間がかかります。')
-      .addToggle((t) => t.setValue(this.plugin.settings.excalidrawThumbnails).onChange(async (v) => {
-        this.plugin.settings.excalidrawThumbnails = v; await this.plugin.saveSettings();
-      }));
+    // タブ（一般／画像／Excalidraw）。選択はセッション内だけ覚える
+    const TABS = [['guide', 'はじめに'], ['general', '一般'], ['insert', '挿入'], ['manager', '管理']];
+    const tab = this.activeTab || 'guide';
+    const bar = root.createDiv({ cls: 'yosuke-ii-tabs' });
+    for (const [id, label] of TABS) {
+      const btn = bar.createEl('button', { text: label, cls: 'yosuke-ii-tab' + (id === tab ? ' is-active' : '') });
+      btn.addEventListener('click', () => { this.activeTab = id; this.display(); });
+    }
+    const containerEl = root.createDiv({ cls: 'yosuke-ii-pane' });
 
-    // フォルダ（任意）
-    new Setting(containerEl).setName('スコープ（任意）').setHeading();
-    containerEl.createEl('p', {
-      text: '空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。',
-      cls: 'setting-item-description',
-    });
-    (this.plugin.settings.folders || []).forEach((folder, index) => {
-      const s = new Setting(containerEl)
-        .addText((text) => {
-          text.setValue(folder).setPlaceholder('例：02_Configs/Extra').onChange(async (v) => {
-            this.plugin.settings.folders[index] = v.trim(); await this.plugin.saveSettings();
-          });
-          text.inputEl.addClass('yosuke-ii-wide');
-        })
-        .addExtraButton((b) => b.setIcon('trash').setTooltip('削除').onClick(async () => {
-          this.plugin.settings.folders.splice(index, 1); await this.plugin.saveSettings(); this.display();
-        }));
-      s.infoEl.remove();
-    });
-    new Setting(containerEl).addButton((b) => {
-      b.setButtonText('＋ 絞り込むフォルダを追加').onClick(async () => {
-        this.plugin.settings.folders.push(''); await this.plugin.saveSettings(); this.display();
-      });
-    });
-
-    // 挿入
-    new Setting(containerEl).setName('挿入').setHeading();
-    new Setting(containerEl)
-      .setName('挿入形式')
-      .setDesc('トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。')
-      .addDropdown((d) => {
-        d.addOption('transclusion', 'トランスクルージョン ![[…]]');
-        d.addOption('wikilink', 'リンク [[…]]');
-        d.setValue(this.plugin.settings.insertFormat).onChange(async (v) => {
-          this.plugin.settings.insertFormat = v; await this.plugin.saveSettings();
-        });
-      });
-    new Setting(containerEl)
-      .setName('既定の幅（px）')
-      .setDesc('入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。')
-      .addText((t) => t.setValue(this.plugin.settings.defaultWidth).setPlaceholder('例：200').onChange(async (v) => {
-        this.plugin.settings.defaultWidth = v.replace(/[^0-9]/g, ''); await this.plugin.saveSettings();
-      }));
-    new Setting(containerEl)
-      .setName('「最近使った」の保持数')
-      .addText((t) => t.setValue(String(this.plugin.settings.recentLimit)).onChange(async (v) => {
-        const n = parseInt(v, 10); this.plugin.settings.recentLimit = isNaN(n) ? 40 : n; await this.plugin.saveSettings();
-      }));
-
-    // 管理画面
     // 接頭辞（カテゴリ）：挿入ピッカーと管理画面で別々に持つ
     const prefixSection = (heading, modeKey, listKey, note) => {
       new Setting(containerEl).setName(heading).setHeading();
@@ -1565,10 +1817,168 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
           });
       }
     };
+
+    if (tab === 'guide') this.renderGuide(containerEl);
+
+    if (tab === 'general') {
+    // 画像：拡張子ごとに ON/OFF（jpg と jpeg は一組）
+    new Setting(containerEl).setName('対象にする画像').setHeading();
+    containerEl.createEl('p', { text: 'OFF にした拡張子は一覧にも、ドラッグ＆ドロップの受付にも出ません。', cls: 'setting-item-description' });
+    const extGroups = [['png'], ['jpg', 'jpeg'], ['svg'], ['webp'], ['gif'], ['avif'], ['bmp']];
+    const extRow = containerEl.createDiv({ cls: 'yosuke-ii-extgrid' });
+    for (const group of extGroups) {
+      const on = group.every((e) => (this.plugin.settings.imageExts || []).includes(e));
+      new Setting(extRow)
+        .setName(group[0])
+        .addToggle((t) => t.setValue(on).onChange(async (v) => {
+          const set = new Set(this.plugin.settings.imageExts || []);
+          for (const e of group) { if (v) set.add(e); else set.delete(e); }
+          this.plugin.settings.imageExts = IMAGE_EXTS.filter((e) => set.has(e));
+          await this.plugin.saveSettings();
+        }));
+    }
+
+    new Setting(containerEl).setName('対象にする Excalidraw').setHeading();
+    const hasEA = !!this.plugin.getEA();
+    containerEl.createEl('p', {
+      text: hasEA
+        ? 'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です（このVaultでは有効になっています）。'
+        : 'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。',
+      cls: 'setting-item-description' + (hasEA ? '' : ' yosuke-ii-warn'),
+    });
+    new Setting(containerEl)
+      .setName('Excalidraw を候補に入れる')
+      .setDesc('埋め込むと図がそのまま描画される。')
+      .addToggle((t) => t.setValue(this.plugin.settings.includeExcalidraw).onChange(async (v) => {
+        this.plugin.settings.includeExcalidraw = v; await this.plugin.saveSettings();
+      }));
+    new Setting(containerEl)
+      .setName('接頭辞が付いた図だけ候補にする')
+      .setDesc('ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。')
+      .addToggle((t) => t.setValue(this.plugin.settings.excalidrawPrefixOnly !== false).onChange(async (v) => {
+        this.plugin.settings.excalidrawPrefixOnly = v; await this.plugin.saveSettings(); this.display();
+      }));
+    if (this.plugin.settings.excalidrawPrefixOnly !== false) {
+      new Setting(containerEl)
+        .setName('候補にする図の接頭辞')
+        .setDesc('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。')
+        .addTextArea((t) => {
+          t.setValue((this.plugin.settings.excalidrawPrefixes || []).join('\n'));
+          t.setPlaceholder('icon\nillustration\nlogo');
+          t.inputEl.rows = 5;
+          t.onChange(async (v) => {
+            this.plugin.settings.excalidrawPrefixes = v.split(/[\n\/,、／]+/).map((x) => x.trim()).filter(Boolean);
+            await this.plugin.saveSettings();
+          });
+        });
+    }
+    new Setting(containerEl)
+      .setName('Excalidraw の判定')
+      .setDesc('名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。')
+      .addDropdown((d) => d
+        .addOption('frontmatter', '名前＋frontmatter')
+        .addOption('name', '名前だけ')
+        .setValue(this.plugin.settings.excalidrawDetect || 'frontmatter')
+        .onChange(async (v) => {
+          this.plugin.settings.excalidrawDetect = v; await this.plugin.saveSettings();
+        }));
+    new Setting(containerEl)
+      .setName('Excalidraw のサムネを表示')
+      .setDesc('一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。')
+      .addToggle((t) => t.setValue(this.plugin.settings.excalidrawThumbnails).onChange(async (v) => {
+        this.plugin.settings.excalidrawThumbnails = v; await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl).setName('スコープ（任意）').setHeading();
+    containerEl.createEl('p', {
+      text: '空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。',
+      cls: 'setting-item-description',
+    });
+    (this.plugin.settings.folders || []).forEach((folder, index) => {
+      const s = new Setting(containerEl)
+        .addText((text) => {
+          text.setValue(folder).setPlaceholder('例：02_Configs/Extra').onChange(async (v) => {
+            this.plugin.settings.folders[index] = v.trim(); await this.plugin.saveSettings();
+          });
+          text.inputEl.addClass('yosuke-ii-wide');
+        })
+        .addExtraButton((b) => b.setIcon('trash').setTooltip('削除').onClick(async () => {
+          this.plugin.settings.folders.splice(index, 1); await this.plugin.saveSettings(); this.display();
+        }));
+      s.infoEl.remove();
+    });
+    new Setting(containerEl).addButton((b) => {
+      b.setButtonText('＋ 絞り込むフォルダを追加').onClick(async () => {
+        this.plugin.settings.folders.push(''); await this.plugin.saveSettings(); this.display();
+      });
+    });
+
+    }
+
+    if (tab === 'insert') {
+    new Setting(containerEl).setName('挿入の仕方').setHeading();
+    new Setting(containerEl)
+      .setName('一覧の横並び数（デスクトップ）')
+      .setDesc('挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。')
+      .addSlider((sl) => sl.setLimits(2, 8, 1).setValue(Math.min(8, Math.max(2, parseInt(this.plugin.settings.pickerColumns, 10) || 5))).setDynamicTooltip()
+        .onChange(async (v) => { this.plugin.settings.pickerColumns = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl)
+      .setName('一覧の横並び数（スマホ）')
+      .setDesc('スマホ版 Obsidian で開いたときの枚数。画面が狭いので少なめに。既定 3。')
+      .addSlider((sl) => sl.setLimits(2, 6, 1).setValue(Math.min(6, Math.max(2, parseInt(this.plugin.settings.pickerColumnsMobile, 10) || 3))).setDynamicTooltip()
+        .onChange(async (v) => { this.plugin.settings.pickerColumnsMobile = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl)
+      .setName('挿入形式')
+      .setDesc('トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。')
+      .addDropdown((d) => {
+        d.addOption('transclusion', 'トランスクルージョン ![[…]]');
+        d.addOption('wikilink', 'リンク [[…]]');
+        d.setValue(this.plugin.settings.insertFormat).onChange(async (v) => {
+          this.plugin.settings.insertFormat = v; await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName('既定の幅（px）')
+      .setDesc('入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。')
+      .addText((t) => t.setValue(this.plugin.settings.defaultWidth).setPlaceholder('例：200').onChange(async (v) => {
+        this.plugin.settings.defaultWidth = v.replace(/[^0-9]/g, ''); await this.plugin.saveSettings();
+      }));
+    new Setting(containerEl)
+      .setName('Excalidraw に置くときの大きさ（接頭辞ごと）')
+      .setDesc('キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。')
+      .addTextArea((t) => {
+        const map = this.plugin.settings.excalidrawInsertSizes || {};
+        t.setValue(Object.keys(map).map((k) => `${k}: ${map[k]}`).join('\n'));
+        t.setPlaceholder('icon: 180\nlogo: 240');
+        t.inputEl.rows = 4;
+        t.onChange(async (v) => {
+          const out = {};
+          for (const line of v.split(/\n+/)) {
+            const m = line.match(/^\s*([^:：]+?)\s*[:：]\s*(\d+)\s*$/);
+            if (m) out[m[1]] = parseInt(m[2], 10);
+          }
+          this.plugin.settings.excalidrawInsertSizes = out; await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName('上に無い接頭辞の大きさ（px）')
+      .setDesc('0（既定）＝Excalidraw に任せる（長辺 500px まで縮小）。')
+      .addText((t) => t.setValue(String(this.plugin.settings.excalidrawInsertSize ?? 0)).setPlaceholder('0＝Excalidraw に任せる').onChange(async (v) => {
+        const n = parseInt(v.replace(/[^0-9]/g, ''), 10); this.plugin.settings.excalidrawInsertSize = isNaN(n) ? 0 : n; await this.plugin.saveSettings();
+      }));
+    new Setting(containerEl)
+      .setName('「最近使った」の保持数')
+      .addText((t) => t.setValue(String(this.plugin.settings.recentLimit)).onChange(async (v) => {
+        const n = parseInt(v, 10); this.plugin.settings.recentLimit = isNaN(n) ? 40 : n; await this.plugin.saveSettings();
+      }));
+
     prefixSection('挿入ピッカーの接頭辞', 'insertPrefixMode', 'insertPrefixWhitelist', '「画像を挿入する」のカテゴリ一覧に効きます。');
+    }
+
+    if (tab === 'manager') {
     prefixSection('管理画面の接頭辞', 'prefixMode', 'prefixWhitelist', '「画像を管理する」の上部チップに効きます。');
 
-    new Setting(containerEl).setName('管理画面').setHeading();
+    new Setting(containerEl).setName('カードと変換').setHeading();
     new Setting(containerEl)
       .setName('カードに参照数を表示')
       .setDesc('Markdown内のリンク・埋め込みから検出できた参照の数。0でも「使っていない」とは限りません。')
@@ -1580,5 +1990,6 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       .setDesc('0.1〜1.0。高いほど綺麗で大きい。既定 0.8。')
       .addSlider((s) => s.setLimits(0.1, 1, 0.05).setValue(Number(this.plugin.settings.webpQuality) || 0.8).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.webpQuality = v; await this.plugin.saveSettings(); }));
+    }
   }
 }

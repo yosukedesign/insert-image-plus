@@ -33,7 +33,7 @@
 
 .yosuke-ii-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(var(--yosuke-ii-cols, 5), minmax(0, 1fr)); /* 横並び数は設定（既定5） */
   gap: 10px;
   max-height: 60vh;
   overflow-y: auto;
@@ -636,3 +636,64 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
+
+/* 設定：タブ（一般／画像／Excalidraw） */
+.yosuke-ii-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
+.yosuke-ii-tab {
+  background: transparent; border: none; box-shadow: none; border-radius: 6px 6px 0 0;
+  padding: 8px 16px; font-size: var(--font-ui-medium); color: var(--text-muted); cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.yosuke-ii-tab:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.yosuke-ii-tab.is-active { color: var(--text-normal); border-bottom-color: var(--interactive-accent); font-weight: 600; }
+
+/* 設定：画像の拡張子トグル（横並び・文字とトグルを近づける） */
+.yosuke-ii-extgrid { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 0 16px; }
+.yosuke-ii-extgrid .setting-item {
+  border-top: none; padding: 6px 12px 6px 14px; gap: 12px;
+  background: var(--background-secondary); border-radius: 8px; width: auto; flex: 0 0 auto;
+}
+.yosuke-ii-extgrid .setting-item-info { flex: 0 0 auto; margin-right: 0; }
+.yosuke-ii-extgrid .setting-item-name { font-size: var(--font-ui-medium); }
+.yosuke-ii-extgrid .setting-item-control { flex: 0 0 auto; }
+
+.yosuke-ii-warn { color: var(--text-warning); }
+
+/* 設定：はじめに（セットアップガイド） */
+.yosuke-ii-guide-intro p { color: var(--text-muted); margin: 0 0 14px; line-height: 1.7; }
+.yosuke-ii-guide-card {
+  border: 1px solid var(--background-modifier-border); border-radius: 10px;
+  padding: 14px 16px; margin-bottom: 12px; background: var(--background-secondary);
+}
+.yosuke-ii-guide-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.yosuke-ii-guide-num {
+  width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--background-modifier-border); color: var(--text-normal); font-weight: 700; font-size: 13px; flex: 0 0 auto;
+}
+.yosuke-ii-guide-card.is-done .yosuke-ii-guide-num { background: var(--interactive-accent); color: var(--text-on-accent); }
+.yosuke-ii-guide-title { font-weight: 600; font-size: var(--font-ui-medium); flex: 1 1 auto; }
+.yosuke-ii-guide-status {
+  font-size: var(--font-ui-smaller); color: var(--text-muted); padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--background-modifier-border); white-space: nowrap;
+}
+.yosuke-ii-guide-status.is-done { color: var(--interactive-accent); border-color: var(--interactive-accent); }
+.yosuke-ii-guide-body p { margin: 0 0 6px; line-height: 1.7; color: var(--text-normal); }
+.yosuke-ii-guide-btn { margin-top: 8px; }
+/* はじめに：使う（アイコン＋名前を1行に、説明はその下に揃える） */
+.yosuke-ii-guide-tool {
+  display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 6px;
+  align-items: center; padding: 12px 0; border-top: 1px solid var(--background-modifier-border);
+}
+.yosuke-ii-guide-tool:first-child { border-top: none; padding-top: 4px; }
+.yosuke-ii-guide-tool-icon {
+  grid-column: 1; grid-row: 1; width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--background-primary); border: 1px solid var(--background-modifier-border); color: var(--icon-color);
+}
+.yosuke-ii-guide-tool-icon svg { width: 20px; height: 20px; }
+.yosuke-ii-guide-tool-name { grid-column: 2; grid-row: 1; font-weight: 600; font-size: var(--font-ui-medium); }
+.yosuke-ii-guide-tool-body { grid-column: 2; grid-row: 2; }
+.yosuke-ii-guide-tool-step { line-height: 1.7; color: var(--text-normal); }
+.yosuke-ii-guide-list { margin: 6px 0 0; padding-left: 18px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.7; }
+.yosuke-ii-guide-list li { margin: 0; }
+.yosuke-ii-guide-note { color: var(--text-muted); font-size: var(--font-ui-smaller); margin-top: 8px; }
