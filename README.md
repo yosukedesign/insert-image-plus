@@ -47,6 +47,7 @@ Rename and Move require Obsidian's **Files & Links → Automatically update inte
 3. Reload Obsidian and enable **Insert Image Plus** under Community plugins.
 
 ## Notes
+- The UI follows Obsidian's language setting (Settings → General → Language): Japanese when set to 日本語, English otherwise. Requires Obsidian 1.8.7 or later.
 - Works on desktop and mobile. On mobile, the picker uses its own column count (default 3), WebP conversion is disabled on iOS, and drag & drop from the OS is not available.
 - WebP conversion uses the Canvas API and is available wherever the rendering engine can encode WebP (Chromium-based desktop and Android). On iOS the button is disabled.
 - "Open with default app" and "Show in system explorer" use desktop-only capabilities and are skipped gracefully elsewhere.
@@ -59,6 +60,8 @@ MIT © 2026 Yosuke
 ## 日本語
 
 ファイル名の接頭辞（`icon - 地図.png` の `icon`）を自動でカテゴリにして、画像と Excalidraw をグリッドから選んで挿入するプラグインです。命名規則がそのまま UI になります。
+
+表示言語は Obsidian の設定（設定 → 一般 → 言語）に従います。日本語なら日本語、それ以外は英語で表示します（Obsidian 1.8.7 以降）。
 
 ### 挿入ピッカー
 - コマンド「画像を挿入する」（Markdown エディタか Excalidraw を開いている時だけ表示）、またはリボンの「＋」。

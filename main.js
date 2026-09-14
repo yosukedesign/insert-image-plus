@@ -15,8 +15,218 @@
 
 const {
   Plugin, PluginSettingTab, Setting, FuzzySuggestModal, Modal, Notice,
-  MarkdownView, ItemView, TFile, TFolder, normalizePath, setIcon, Platform,
+  MarkdownView, ItemView, TFile, TFolder, normalizePath, setIcon, Platform, getLanguage,
 } = require('obsidian');
+
+// ── 表示言語 ─────────────────────────────────────────
+// Obsidian の言語設定（設定 → 一般 → 言語）に従う。日本語ならソースの原文をそのまま、それ以外は EN の英語を出す。
+// キー＝日本語の原文。{name} のような置き場は vars で差し替える。getLanguage は Obsidian 1.8.7 以降（manifest の minAppVersion）。
+const EN = {
+  '画像を挿入する': 'Insert image',
+  '画像を管理する': 'Manage images',
+  'Insert Image Plus: 画像を管理する': 'Insert Image Plus: Manage images',
+  'Insert Image Plus: 画像を挿入する': 'Insert Image Plus: Insert image',
+  '挿入先がありません。ノート（編集モード）か Excalidraw を開いてから押してください。': 'Nothing to insert into. Open a note (editing mode) or an Excalidraw drawing first.',
+  'Insert Image Plus: 対象ファイルが見つかりません。設定の種別トグル／フォルダを確認してください。': 'Insert Image Plus: No matching files. Check the file type toggles and folders in settings.',
+  '最近使った': 'Recent',
+  'すべて': 'All',
+  '画像': 'Images',
+  '挿入：{name}': 'Inserted: {name}',
+  'Excalidrawプラグインが見つかりません。': 'Excalidraw plugin not found.',
+  '前の挿入が終わるまで待ってください。': 'Please wait for the previous insert to finish.',
+  'Excalidrawに配置：{name}': 'Placed on Excalidraw: {name}',
+  'お使いの Excalidraw プラグインが古く、独立した挿入 API（getAPI）がありません。Excalidraw を更新してからお試しください。': 'Your Excalidraw plugin is too old and has no standalone insert API (getAPI). Update Excalidraw and try again.',
+  'Excalidrawへの配置に失敗しました。コンソールを確認してください。': 'Failed to place on Excalidraw. Check the console.',
+  '5MB超': 'Over 5MB',
+  'この環境ではOS標準アプリで開けません。': 'Opening with the default app is not available here.',
+  'この環境ではファイルの場所を表示できません。': 'Showing the file location is not available here.',
+  'コピー：{text}': 'Copied: {text}',
+  'クリップボードに書けませんでした。': 'Could not write to the clipboard.',
+  'Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけリネームできます（OFFだとリンクが切れるため）。': 'Rename is available only while "Files and links → Automatically update internal links" is on in Obsidian settings (otherwise links would break).',
+  'ファイル名を入力してください。': 'Enter a file name.',
+  '使えない文字が入っています（\\ / : * ? " < > |）。': 'Contains characters that cannot be used (\\ / : * ? " < > |).',
+  '同じ名前のファイルがあります。': 'A file with that name already exists.',
+  'リネーム：{name}': 'Renamed: {name}',
+  'Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけ移動できます（OFFだとリンクが切れるため）。': 'Move is available only while "Files and links → Automatically update internal links" is on in Obsidian settings (otherwise links would break).',
+  'すでにそのフォルダにあります。': 'Already in that folder.',
+  '移動先に同じ名前のファイルがあります。': 'A file with that name already exists in the destination.',
+  '移動：{folder}': 'Moved to: {folder}',
+  '（ルート）': '(root)',
+  'この形式は変換しません：{name}': 'This format is not converted: {name}',
+  'この環境の描画エンジンはWebP書き出しに対応していません。': 'The rendering engine here cannot export WebP.',
+  '変換に失敗：{name}': 'Conversion failed: {name}',
+  'WebPに変換：{name}（{size}・参照 {changed} 件を更新{failed}{fm}・元の画像は残しています）': 'Converted to WebP: {name} ({size}, {changed} references updated{failed}{fm}, original kept)',
+  '・{n} 件は未更新': ', {n} not updated',
+  '・frontmatter の参照 {n} 件は手で直してください': ', {n} frontmatter references need fixing by hand',
+  '削除：{name}（Obsidian の削除設定に従って処理しました）': 'Deleted: {name} (per Obsidian\'s deleted-files setting)',
+  'カテゴリ（接頭辞）を選ぶ… 例：icon / logo': 'Choose a category (prefix)… e.g. icon / logo',
+  '← 戻る': '← Back',
+  'ファイル名で絞り込み…': 'Filter by file name…',
+  '{n} 件': '{n} files',
+  '🔍 キーワードで検索してね（{n} 件・多すぎるので全表示はしません）': '🔍 Type to search ({n} files; too many to show all)',
+  'ここにドロップして追加 → {target}': 'Drop here to add → {target}',
+  '添付ファイルの既定フォルダ': 'Default attachment folder',
+  '画像ファイル（png / jpg / svg / webp / gif / avif / bmp）だけ追加できます。': 'Only image files (png / jpg / svg / webp / gif / avif / bmp) can be added.',
+  '画像以外の {n} 件は飛ばします。': 'Skipping {n} non-image files.',
+  '追加に失敗：{name}': 'Failed to add: {name}',
+  '{n} 件を追加しました → {target}': 'Added {n} files → {target}',
+  'すべてのフォルダ（{n}）': 'All folders ({n})',
+  '{dir}（{n}）': '{dir} ({n})',
+  '名前順': 'Name',
+  '作成日順': 'Created',
+  '更新日順': 'Modified',
+  'サイズ順': 'Size',
+  '参照数順': 'References',
+  '降順': 'Descending',
+  '昇順': 'Ascending',
+  '接頭辞なし': 'No prefix',
+  '指定の接頭辞に一致するファイルがありません（設定で追加）': 'No files match the listed prefixes (add them in settings)',
+  '「接頭辞 - 内容」の形のファイルがありません': 'No files named "prefix - name"',
+  '該当するファイルがありません': 'No matching files',
+  '{n} 参照': '{n} refs',
+  '検出できた参照 {n}': 'Detected references: {n}',
+  'Obsidianで開く': 'Open in Obsidian',
+  'リンクをコピー': 'Copy link',
+  'リネーム': 'Rename',
+  '削除': 'Delete',
+  '{name} を WebP に変換します。': 'Convert {name} to WebP.',
+  '参照 {n} 件のリンクを新しいファイル名に張り替えます（書き換えられなかった分はそのまま残り、件数でお知らせします）。': 'Updates {n} references to the new file name (any that cannot be rewritten are left as they are, and you will be told how many).',
+  '元ファイルは残します（このプラグインは元画像を消しません）。': 'The original file is kept (this plugin never deletes originals).',
+  '品質：{q}%（設定で変更できます）': 'Quality: {q}% (change it in settings)',
+  'WebPに変換': 'Convert to WebP',
+  '参照情報を更新中です。少し待ってからもう一度お試しください。': 'Reference data is being updated. Wait a moment and try again.',
+  '参照情報の解析完了をまだ確認できていません。どれかノートを1つ保存すると解析が走り、完了後に削除できるようになります。': 'Reference indexing has not been confirmed yet. Save any note to trigger indexing; deletion becomes available once it finishes.',
+  '{n} 件のノートから参照されているため削除しません。参照を外してからお試しください。': 'Not deleted: referenced by {n} notes. Remove the references and try again.',
+  '{name} を削除します。': 'Delete {name}.',
+  'Obsidian の「削除したファイル」設定に従います（システムのゴミ箱／Vault内 .trash／完全削除）。': 'Follows Obsidian\'s "Deleted files" setting (system trash / vault .trash / permanent).',
+  '検出できた参照は 0 件です。ただし Canvas・frontmatter の素の文字列・コードブロック内の参照、エディタで入力中でまだ保存されていない参照は検出できません。': 'Detected references: 0. Note that references in Canvas, plain frontmatter strings, code blocks, and unsaved editor text cannot be detected.',
+  '削除する': 'Delete',
+  '参照情報の準備が終わっていないため削除しません。': 'Not deleted: reference data is not ready.',
+  '削除直前に {n} 件の参照が見つかったため削除しません。': 'Not deleted: {n} references were found just before deleting.',
+  '画像を追加': 'Add image',
+  '{n} 件の画像を追加': 'Add {n} images',
+  '保存先：{target}': 'Save to: {target}',
+  '（接頭辞なし）': '(no prefix)',
+  '＋ 新しい接頭辞…': '+ New prefix…',
+  '新しい接頭辞': 'New prefix',
+  '内容': 'Name',
+  '（複数：元のファイル名をそのまま使います）': '(multiple: original file names are kept)',
+  ' など': ' etc.',
+  '追加': 'Add',
+  'キャンセル': 'Cancel',
+  'Markdown内のリンク・埋め込みからは見つかりませんでした。': 'Not found in any Markdown links or embeds.',
+  '※ Canvas / frontmatterの素の文字列 / コードブロック内は検出できません。': 'Note: Canvas, plain frontmatter strings, and code blocks cannot be detected.',
+  '開く': 'Open',
+  'OS標準アプリで開く': 'Open with default app',
+  'ファイルの場所を表示': 'Show in system explorer',
+  '整える': 'Organize',
+  'Obsidian設定「ファイルとリンク → 内部リンクを自動更新」をONにすると使えます（OFFだとリンクが切れるため）': 'Available while "Files and links → Automatically update internal links" is on in Obsidian settings (otherwise links would break)',
+  'リンク自動更新の設定を確認できないため無効にしています': 'Disabled because the link auto-update setting cannot be checked',
+  '移動': 'Move',
+  'この環境の描画エンジンはWebP書き出しに対応していません': 'The rendering engine here cannot export WebP',
+  '対応確認中…': 'Checking support…',
+  '削除（Obsidian の削除設定に従う）': 'Delete (per Obsidian\'s deleted-files setting)',
+  '参照が {n} 件あるため削除できません。参照を外してからお試しください': 'Cannot delete: {n} references exist. Remove them and try again',
+  '詳細': 'Details',
+  'パス': 'Path',
+  'サイズ': 'Size',
+  '作成': 'Created',
+  '更新': 'Modified',
+  '移動先フォルダを選ぶ…': 'Choose a destination folder…',
+  'ファイル名の頭に「接頭辞 - 」を付けるだけで、画像と Excalidraw の図がカテゴリ分けされ、一覧から選んで挿入できます。設定はこの3つだけ押さえれば使えます。': 'Start a file name with "prefix - " and your images and Excalidraw drawings are grouped into categories you can pick from and insert. These three settings are all you need.',
+  '済み': 'Done',
+  'まだ': 'Not yet',
+  '名前で分ける': 'Group by name',
+  '「icon - 矢印.png」「illustration - 図解の流れ.md」のように、名前の頭に「接頭辞 - 」を付けます。': 'Start file names with "prefix - ", like "icon - arrow.png" or "illustration - flow.md".',
+  '接頭辞がそのまま一覧のカテゴリになります。まだ付いていないファイルは「画像を管理する」のリネームで付けられます。': 'The prefix becomes the category in the list. Files without one can be renamed from "Manage images".',
+  '接頭辞付き {n} 枚': '{n} files with a prefix',
+  '接頭辞付きのファイルがまだありません': 'No files with a prefix yet',
+  '画像の種類を選ぶ': 'Choose image types',
+  'Excalidraw の図も候補にする': 'Include Excalidraw drawings',
+  'コミュニティプラグイン「Excalidraw」が必要です。': 'Requires the community plugin "Excalidraw".',
+  '図は接頭辞（icon / illustration など）が付いたものだけ候補になります。作業中の図は一覧に混ざりません。': 'Only drawings with a prefix (icon, illustration, …) are listed, so work-in-progress drawings stay out of the list.',
+  'Excalidraw プラグインが見つかりません': 'Excalidraw plugin not found',
+  '候補の図 {n} 枚': '{n} drawings available',
+  '候補になる図がまだありません': 'No drawings available yet',
+  '図の候補を選ぶ': 'Choose drawings',
+  '使う': 'Use',
+  '画像 {a} 枚 / 図 {b} 枚': '{a} images / {b} drawings',
+  'コマンドパレットからも呼べます：「{command}」。ホットキーは 設定 → ホットキー で付けられます。': 'Also available from the command palette: "{command}". Assign a hotkey under Settings → Hotkeys.',
+  'ノートか Excalidraw を開いて、左のリボンのこのアイコンを押す': 'Open a note or an Excalidraw drawing and click this icon in the left ribbon',
+  '→ カテゴリを選ぶ → 1枚選ぶ → その場に入る': '→ pick a category → pick one file → it is inserted at the cursor',
+  '左のリボンのこのアイコンを押すと、画像と図の一覧がタブで開く': 'Click this icon in the left ribbon to open the list of images and drawings in a tab',
+  '1枚ずつ手入れする（一括操作はない）': 'Work on files one at a time (there are no bulk actions)',
+  'Finder から画像を落とす → 接頭辞を選んで保存': 'Drop images from your file manager → choose a prefix → save',
+  'リネーム（接頭辞を付け直す）': 'Rename (change the prefix)',
+  'フォルダへ移動': 'Move to a folder',
+  'WebP に変換（元の画像は残す）': 'Convert to WebP (the original is kept)',
+  '削除（検出できた参照が 0 件のときだけ・Obsidian の削除設定に従う）': 'Delete (only when no references are detected; follows Obsidian\'s deleted-files setting)',
+  'どのノートで使っているか（参照）を見る': 'See which notes use it (references)',
+  'はじめに': 'Get started',
+  '一般': 'General',
+  '挿入': 'Insert',
+  '管理': 'Manage',
+  '接頭辞の出し方': 'How prefixes are listed',
+  '自動＝ファイル名の「接頭辞 - 内容」から集計。指定のみ＝下のリストにある接頭辞だけ。OFF＝カテゴリを出さない。': 'Auto = collected from "prefix - name" file names. Listed only = only the prefixes in the list below. Off = no categories.',
+  '自動（全部）': 'Auto (all)',
+  '指定の接頭辞のみ': 'Listed prefixes only',
+  '指定する接頭辞': 'Listed prefixes',
+  '1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致したものだけがカテゴリになります。': 'One per line (press Enter for a new line). Only prefixes matching the part before " - " in the file name become categories.',
+  '対象にする画像': 'Image types',
+  'OFF にした拡張子は一覧にも、ドラッグ＆ドロップの受付にも出ません。': 'Extensions turned off are excluded from the list and from drag and drop.',
+  '対象にする Excalidraw': 'Excalidraw drawings',
+  'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です（このVaultでは有効になっています）。': 'Handling Excalidraw drawings requires the community plugin "Excalidraw" (enabled in this vault).',
+  'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。': 'Handling Excalidraw drawings requires the community plugin "Excalidraw". It was not found in this vault, so thumbnails and placing on the canvas will not work.',
+  'Excalidraw を候補に入れる': 'Include Excalidraw drawings',
+  '埋め込むと図がそのまま描画される。': 'Embedded drawings render as they are.',
+  '接頭辞が付いた図だけ候補にする': 'Only drawings with a prefix',
+  'ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。': 'On = only drawings starting with a listed prefix (e.g. "illustration - …") are included, so work-in-progress and memo drawings stay out. Off = every file detected as Excalidraw is included.',
+  '候補にする図の接頭辞': 'Drawing prefixes',
+  '1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。': 'One per line (press Enter for a new line). Only drawings whose part before " - " matches are included. Case-insensitive.',
+  'Excalidraw の判定': 'Excalidraw detection',
+  '名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。': 'Name only = files named .excalidraw / .excalidraw.md. Name + frontmatter = also notes with excalidraw-plugin in their frontmatter (finds drawings that lost .excalidraw when renamed).',
+  '名前＋frontmatter': 'Name + frontmatter',
+  '名前だけ': 'Name only',
+  'Excalidraw のサムネを表示': 'Show Excalidraw thumbnails',
+  '一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。': 'Shows the drawing on its card. Drawings over 5MB including embedded images show "Over 5MB" instead of a thumbnail to keep things fast; they stay in the list.',
+  'スコープ（任意）': 'Scope (optional)',
+  '空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。': 'Empty = whole vault (default). Add folders to limit to those folders only.',
+  '例：02_Configs/Extra': 'e.g. attachments/images',
+  '＋ 絞り込むフォルダを追加': '+ Add folder',
+  '挿入の仕方': 'Insertion',
+  '一覧の横並び数（デスクトップ）': 'Columns (desktop)',
+  '挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。': 'Files per row in the picker. Fewer means larger thumbnails. Default 5.',
+  '一覧の横並び数（スマホ）': 'Columns (mobile)',
+  'スマホ版 Obsidian で開いたときの枚数。画面が狭いので少なめに。既定 3。': 'Files per row on mobile. Keep it low for narrow screens. Default 3.',
+  '挿入形式': 'Insert format',
+  'トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。': 'Transclusion ![[…]] embeds the file. Link [[…]] inserts a link only.',
+  'トランスクルージョン ![[…]]': 'Transclusion ![[…]]',
+  'リンク [[…]]': 'Link [[…]]',
+  '既定の幅（px）': 'Default width (px)',
+  '入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。': 'If set, inserts with a width like ![[name|200]]. Empty = no width.',
+  '例：200': 'e.g. 200',
+  'Excalidraw に置くときの大きさ（接頭辞ごと）': 'Size on Excalidraw (per prefix)',
+  'キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。': 'Longest side (px) when placing on the canvas. One "prefix: number" per line, e.g. icon: 180. Prefixes not listed use the default below.',
+  '上に無い接頭辞の大きさ（px）': 'Size for other prefixes (px)',
+  '0（既定）＝Excalidraw に任せる（長辺 500px まで縮小）。': '0 (default) = let Excalidraw decide (shrinks to 500px on the longest side).',
+  '0＝Excalidraw に任せる': '0 = let Excalidraw decide',
+  '「最近使った」の保持数': 'Number of recent files to keep',
+  '挿入ピッカーの接頭辞': 'Picker prefixes',
+  '「画像を挿入する」のカテゴリ一覧に効きます。': 'Applies to the category list in "Insert image".',
+  '管理画面の接頭辞': 'Manager prefixes',
+  '「画像を管理する」の上部チップに効きます。': 'Applies to the chips at the top of "Manage images".',
+  'カードと変換': 'Cards and conversion',
+  'カードに参照数を表示': 'Show reference count on cards',
+  'Markdown内のリンク・埋め込みから検出できた参照の数。0でも「使っていない」とは限りません。': 'Number of references detected from Markdown links and embeds. 0 does not necessarily mean unused.',
+  'WebP変換の品質': 'WebP quality',
+  '0.1〜1.0。高いほど綺麗で大きい。既定 0.8。': '0.1 to 1.0. Higher is better quality and larger. Default 0.8.',
+};
+function tr(ja, vars) {
+  const lang = typeof getLanguage === 'function' ? getLanguage() : 'en';
+  let s = lang === 'ja' ? ja : (EN[ja] ?? ja);
+  if (vars) for (const k of Object.keys(vars)) s = s.split('{' + k + '}').join(String(vars[k]));
+  return s;
+}
 
 // <img> でそのまま描画できる画像拡張子
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp'];
@@ -143,7 +353,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     // mdエディタ／Excalidrawキャンバスの両方で有効。挿入先が無い場所ではパレットに出ない
     this.addCommand({
       id: 'insert-image',
-      name: '画像を挿入する',
+      name: tr('画像を挿入する'),
       checkCallback: (checking) => {
         const target = this.getInsertTarget();
         if (checking) return !!target;
@@ -156,15 +366,15 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     this.registerView(MANAGER_VIEW_TYPE, (leaf) => new ImageManagerView(leaf, this));
     this.addCommand({
       id: 'open-image-manager',
-      name: '画像を管理する',
+      name: tr('画像を管理する'),
       callback: () => this.openManager(),
     });
-    this.addRibbonIcon('gallery-thumbnails', 'Insert Image Plus: 画像を管理する', () => this.openManager());
+    this.addRibbonIcon('gallery-thumbnails', tr('Insert Image Plus: 画像を管理する'), () => this.openManager());
     // 挿入もリボンから（開いているエディタ／Excalidrawに入れる。無ければ案内）
-    this.addRibbonIcon('image-plus', 'Insert Image Plus: 画像を挿入する', () => {
+    this.addRibbonIcon('image-plus', tr('Insert Image Plus: 画像を挿入する'), () => {
       const target = this.getInsertTarget();
       if (target) this.startInsert(target);
-      else new Notice('挿入先がありません。ノート（編集モード）か Excalidraw を開いてから押してください。');
+      else new Notice(tr('挿入先がありません。ノート（編集モード）か Excalidraw を開いてから押してください。'));
     });
 
     this.addSettingTab(new YosukeInsertImageSettingTab(this.app, this));
@@ -426,7 +636,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   startInsert(target) {
     const files = this.getSourceFiles();
     if (files.length === 0) {
-      new Notice('Insert Image Plus: 対象ファイルが見つかりません。設定の種別トグル／フォルダを確認してください。');
+      new Notice(tr('Insert Image Plus: 対象ファイルが見つかりません。設定の種別トグル／フォルダを確認してください。'));
       return;
     }
 
@@ -434,13 +644,13 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     const prefixes = this.visiblePrefixes(files, 'insert');
     const categories = [];
     if ((this.settings.recent || []).length > 0) {
-      categories.push({ id: '__recent__', label: '最近使った', count: this.settings.recent.length });
+      categories.push({ id: '__recent__', label: tr('最近使った'), count: this.settings.recent.length });
     }
-    categories.push({ id: '__all__', label: 'すべて', count: files.length });
+    categories.push({ id: '__all__', label: tr('すべて'), count: files.length });
 
     // 種別で絞る（有効かつ2種以上あるときだけ出す）
     const kindDefs = [
-      { kind: 'image', label: '画像' },
+      { kind: 'image', label: tr('画像') },
       { kind: 'excalidraw', label: 'Excalidraw' },
     ];
     const kindCounts = {};
@@ -517,7 +727,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   insertToEditor(editor, file, sourcePath = '') {
     editor.replaceSelection(this.linkText(file, sourcePath));
     this.pushRecent(file);
-    new Notice(`挿入：${file.name}`);
+    new Notice(tr('挿入：{name}', { name: file.name }));
   }
 
   // Excalidraw に置くときの長辺（px）。接頭辞ごとの指定 → 無ければ共通の既定。0＝Excalidraw に任せる
@@ -537,10 +747,10 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   async insertToExcalidraw(view, file) {
     const ea = this.getEA();
     if (!ea) {
-      new Notice('Excalidrawプラグインが見つかりません。');
+      new Notice(tr('Excalidrawプラグインが見つかりません。'));
       return;
     }
-    if (this.insertBusy) { new Notice('前の挿入が終わるまで待ってください。'); return; }
+    if (this.insertBusy) { new Notice(tr('前の挿入が終わるまで待ってください。')); return; }
     this.insertBusy = true;
     try {
       await this.withInsertEA(view, async (ea) => {
@@ -556,13 +766,13 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
         await ea.addElementsToView(true, true);
       });
       this.pushRecent(file);
-      new Notice(`Excalidrawに配置：${file.name}`);
+      new Notice(tr('Excalidrawに配置：{name}', { name: file.name }));
     } catch (e) {
       if (e && e.message === 'EA_NO_GETAPI') {
-        new Notice('お使いの Excalidraw プラグインが古く、独立した挿入 API（getAPI）がありません。Excalidraw を更新してからお試しください。');
+        new Notice(tr('お使いの Excalidraw プラグインが古く、独立した挿入 API（getAPI）がありません。Excalidraw を更新してからお試しください。'));
       } else {
         console.error('Insert Image Plus (Excalidraw) error:', e);
-        new Notice('Excalidrawへの配置に失敗しました。コンソールを確認してください。');
+        new Notice(tr('Excalidrawへの配置に失敗しました。コンソールを確認してください。'));
       }
     } finally {
       this.insertBusy = false;
@@ -607,7 +817,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     } else {
       thumbEl.addClass('yosuke-ii-thumb--placeholder');
       // 5MB超の図はサムネを描かない理由をカードに出す（「出ない」でなく「重いから出していない」と分かるように）
-      thumbEl.createEl('div', { text: tooHeavy ? '5MB超' : 'Excalidraw', cls: 'yosuke-ii-kind' });
+      thumbEl.createEl('div', { text: tooHeavy ? tr('5MB超') : 'Excalidraw', cls: 'yosuke-ii-kind' });
     }
   }
 
@@ -660,7 +870,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
       try {
         svg = await this.thumbCreateSVG(path);
       } catch (e) {
-        console.error('Insert Image Plus: Excalidrawサムネ生成エラー', path, e);
+        console.error('Insert Image Plus: Excalidraw thumbnail error', path, e);
         return; // 失敗はキャッシュしない（次に見えたときにもう一度試す）
       }
       if (!svg) return;
@@ -710,13 +920,13 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
 
   openWithDefaultApp(file) {
     const fn = this.app.openWithDefaultApp;
-    if (typeof fn !== 'function') { new Notice('この環境ではOS標準アプリで開けません。'); return; }
+    if (typeof fn !== 'function') { new Notice(tr('この環境ではOS標準アプリで開けません。')); return; }
     fn.call(this.app, file.path);
   }
 
   showInFolder(file) {
     const fn = this.app.showInFolder;
-    if (typeof fn !== 'function') { new Notice('この環境ではファイルの場所を表示できません。'); return; }
+    if (typeof fn !== 'function') { new Notice(tr('この環境ではファイルの場所を表示できません。')); return; }
     fn.call(this.app, file.path);
   }
 
@@ -725,52 +935,52 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     const text = this.linkText(file, active ? active.path : '');
     try {
       await navigator.clipboard.writeText(text);
-      new Notice(`コピー：${text}`);
+      new Notice(tr('コピー：{text}', { text }));
     } catch (e) {
-      new Notice('クリップボードに書けませんでした。');
+      new Notice(tr('クリップボードに書けませんでした。'));
     }
   }
 
   // リネーム（フォルダはそのまま。Obsidian がリンクを書き換える＝「内部リンクを自動更新」ON が前提）
   async renameFile(file, newBasenameWithoutExt) {
-    if (this.linksAutoUpdate() !== true) { new Notice('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけリネームできます（OFFだとリンクが切れるため）。'); return null; }
+    if (this.linksAutoUpdate() !== true) { new Notice(tr('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけリネームできます（OFFだとリンクが切れるため）。')); return null; }
     const folder = file.parent && file.parent.path && file.parent.path !== '/' ? file.parent.path + '/' : '';
     const ext = file.name.toLowerCase().endsWith('.excalidraw.md') ? 'excalidraw.md' : file.extension;
     let base = newBasenameWithoutExt.trim();
     if (ext === 'excalidraw.md') base = base.replace(/\.excalidraw$/i, '');
-    if (!base) { new Notice('ファイル名を入力してください。'); return null; }
-    if (/[\\/:*?"<>|]/.test(base)) { new Notice('使えない文字が入っています（\\ / : * ? " < > |）。'); return null; }
+    if (!base) { new Notice(tr('ファイル名を入力してください。')); return null; }
+    if (/[\\/:*?tr("<>|]/.test(base)) { new Notice('使えない文字が入っています（\\ / : * ? ") < > |）。'); return null; }
     const newPath = normalizePath(`${folder}${base}.${ext}`);
     if (newPath === file.path) return file;
-    if (this.app.vault.getAbstractFileByPath(newPath)) { new Notice('同じ名前のファイルがあります。'); return null; }
+    if (this.app.vault.getAbstractFileByPath(newPath)) { new Notice(tr('同じ名前のファイルがあります。')); return null; }
     await this.app.fileManager.renameFile(file, newPath);
-    new Notice(`リネーム：${base}.${ext}`);
+    new Notice(tr('リネーム：{name}', { name: `${base}.${ext}` }));
     return this.app.vault.getAbstractFileByPath(newPath);
   }
 
   // 移動（同名衝突は止める）
   async moveFile(file, folder) {
-    if (this.linksAutoUpdate() !== true) { new Notice('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけ移動できます（OFFだとリンクが切れるため）。'); return null; }
+    if (this.linksAutoUpdate() !== true) { new Notice(tr('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」がONのときだけ移動できます（OFFだとリンクが切れるため）。')); return null; }
     const dir = folder.path === '/' ? '' : folder.path + '/';
     const newPath = normalizePath(`${dir}${file.name}`);
-    if (newPath === file.path) { new Notice('すでにそのフォルダにあります。'); return file; }
-    if (this.app.vault.getAbstractFileByPath(newPath)) { new Notice('移動先に同じ名前のファイルがあります。'); return null; }
+    if (newPath === file.path) { new Notice(tr('すでにそのフォルダにあります。')); return file; }
+    if (this.app.vault.getAbstractFileByPath(newPath)) { new Notice(tr('移動先に同じ名前のファイルがあります。')); return null; }
     await this.app.fileManager.renameFile(file, newPath);
-    new Notice(`移動：${folder.path === '/' ? '（ルート）' : folder.path}`);
+    new Notice(tr('移動：{folder}', { folder: folder.path === '/' ? tr('（ルート）') : folder.path }));
     return this.app.vault.getAbstractFileByPath(newPath);
   }
 
   // WebP変換：新ファイル作成 → 参照を張り替え（実行直前に取り直す）。元画像は常に残す（検出できない参照があり得るため、消す判断はしない）
   async convertToWebp(file) {
     const ext = file.extension.toLowerCase();
-    if (!WEBP_SOURCE_EXTS.includes(ext)) { new Notice(`この形式は変換しません：${file.name}`); return null; }
-    if (this.webpSupported === false) { new Notice('この環境の描画エンジンはWebP書き出しに対応していません。'); return null; }
+    if (!WEBP_SOURCE_EXTS.includes(ext)) { new Notice(tr('この形式は変換しません：{name}', { name: file.name })); return null; }
+    if (this.webpSupported === false) { new Notice(tr('この環境の描画エンジンはWebP書き出しに対応していません。')); return null; }
     let buf;
     try {
       buf = await this.encodeToWebp(file);
     } catch (e) {
-      console.error('Insert Image Plus: WebP encode失敗', file.path, e);
-      new Notice(`変換に失敗：${file.name}`);
+      console.error('Insert Image Plus: WebP encode failed', file.path, e);
+      new Notice(tr('変換に失敗：{name}', { name: file.name }));
       return null;
     }
     const folder = file.parent && file.parent.path && file.parent.path !== '/' ? file.parent.path + '/' : '';
@@ -790,7 +1000,11 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
       const r = await this.retargetRefsInNote(note, file, newFile);
       sum.changed += r.changed; sum.failed += r.failed; sum.frontmatter += r.frontmatter;
     }
-    new Notice(`WebPに変換：${newFile.name}（${humanSize(buf.byteLength)}・参照 ${sum.changed} 件を更新${sum.failed ? `・${sum.failed} 件は未更新` : ''}${sum.frontmatter ? `・frontmatter の参照 ${sum.frontmatter} 件は手で直してください` : ''}・元の画像は残しています）`);
+    new Notice(tr('WebPに変換：{name}（{size}・参照 {changed} 件を更新{failed}{fm}・元の画像は残しています）', {
+      name: newFile.name, size: humanSize(buf.byteLength), changed: sum.changed,
+      failed: sum.failed ? tr('・{n} 件は未更新', { n: sum.failed }) : '',
+      fm: sum.frontmatter ? tr('・frontmatter の参照 {n} 件は手で直してください', { n: sum.frontmatter }) : '',
+    }));
     return newFile;
   }
 
@@ -806,7 +1020,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob null'))), 'image/webp', q);
     });
-    if (blob.type !== 'image/webp') throw new Error('WebP未対応の環境');
+    if (blob.type !== 'image/webp') throw new Error('WebP not supported');
     return await blob.arrayBuffer();
   }
 
@@ -815,7 +1029,7 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     await this.app.fileManager.trashFile(file);
     this.settings.recent = (this.settings.recent || []).filter((p) => p !== file.path);
     await this.saveSettings();
-    new Notice(`削除：${file.name}（Obsidian の削除設定に従って処理しました）`);
+    new Notice(tr('削除：{name}（Obsidian の削除設定に従って処理しました）', { name: file.name }));
   }
 
   async loadSettings() {
@@ -839,7 +1053,7 @@ class CategoryModal extends FuzzySuggestModal {
     super(app);
     this.categories = categories;
     this.onChoose = onChoose;
-    this.setPlaceholder('カテゴリ（接頭辞）を選ぶ… 例：icon / logo');
+    this.setPlaceholder(tr('カテゴリ（接頭辞）を選ぶ… 例：icon / logo'));
   }
   getItems() { return this.categories; }
   getItemText(cat) { return `${cat.label} (${cat.count})`; }
@@ -866,13 +1080,13 @@ class ImageGridModal extends Modal {
     contentEl.empty();
 
     const header = contentEl.createEl('div', { cls: 'yosuke-ii-header' });
-    const back = header.createEl('button', { text: '← 戻る', cls: 'yosuke-ii-back' });
+    const back = header.createEl('button', { text: tr('← 戻る'), cls: 'yosuke-ii-back' });
     back.addEventListener('click', () => { this.close(); this.onBack(); });
     header.createEl('span', { text: this.category.label, cls: 'yosuke-ii-cat' });
     this.countEl = header.createEl('span', { cls: 'yosuke-ii-count' });
 
     this.search = contentEl.createEl('input', { type: 'text', cls: 'yosuke-ii-search' });
-    this.search.placeholder = 'ファイル名で絞り込み…';
+    this.search.placeholder = tr('ファイル名で絞り込み…');
     this.search.addEventListener('input', () => this.applyFilter());
     this.search.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -919,9 +1133,9 @@ class ImageGridModal extends Modal {
     const SEARCH_FIRST_THRESHOLD = 300;
     if (!q && this.allFiles.length > SEARCH_FIRST_THRESHOLD) {
       this.filtered = [];
-      this.countEl.setText(`${this.allFiles.length} 件`);
+      this.countEl.setText(tr('{n} 件', { n: this.allFiles.length }));
       this.grid.createEl('div', {
-        text: `🔍 キーワードで検索してね（${this.allFiles.length} 件・多すぎるので全表示はしません）`,
+        text: tr('🔍 キーワードで検索してね（{n} 件・多すぎるので全表示はしません）', { n: this.allFiles.length }),
         cls: 'yosuke-ii-hint',
       });
       return;
@@ -930,7 +1144,7 @@ class ImageGridModal extends Modal {
     this.filtered = q
       ? this.allFiles.filter((f) => f.basename.toLowerCase().includes(q))
       : this.allFiles.slice();
-    this.countEl.setText(`${this.filtered.length} 件`);
+    this.countEl.setText(tr('{n} 件', { n: this.filtered.length }));
     this.renderMore();
   }
 
@@ -1048,7 +1262,7 @@ class ImageManagerView extends ItemView {
       if (!hasOsFiles(e)) return;
       e.preventDefault();
       depth++;
-      this.dropText.setText(`ここにドロップして追加 → ${this.dropTargetLabel()}`);
+      this.dropText.setText(tr('ここにドロップして追加 → {target}', { target: this.dropTargetLabel() }));
       root.addClass('is-dragover');
     });
     this.registerDomEvent(root, 'dragover', (e) => {
@@ -1077,17 +1291,17 @@ class ImageManagerView extends ItemView {
   }
   dropTargetLabel() {
     const f = this.dropTargetFolder();
-    return f ? f : '添付ファイルの既定フォルダ';
+    return f ? f : tr('添付ファイルの既定フォルダ');
   }
 
   async handleDrop(files) {
     const exts = this.plugin.settings.imageExts || [];
     const images = files.filter((f) => exts.includes((f.name.split('.').pop() || '').toLowerCase()));
     if (images.length === 0) {
-      new Notice('画像ファイル（png / jpg / svg / webp / gif / avif / bmp）だけ追加できます。');
+      new Notice(tr('画像ファイル（png / jpg / svg / webp / gif / avif / bmp）だけ追加できます。'));
       return;
     }
-    if (images.length < files.length) new Notice(`画像以外の ${files.length - images.length} 件は飛ばします。`);
+    if (images.length < files.length) new Notice(tr('画像以外の {n} 件は飛ばします。', { n: files.length - images.length }));
     const prefixes = this.plugin.detectPrefixes(this.allFiles).map(([p]) => p);
     const current = this.prefix && this.prefix !== '__none__' ? this.prefix : '';
     new DropNameModal(this.app, images, prefixes, current, this.dropTargetLabel(), async (prefix, singleBody) => {
@@ -1103,11 +1317,11 @@ class ImageManagerView extends ItemView {
           await this.app.vault.createBinary(path, buf);
           done++;
         } catch (err) {
-          console.error('Insert Image Plus: ドロップ追加に失敗', f.name, err);
-          new Notice(`追加に失敗：${f.name}`);
+          console.error('Insert Image Plus: drop add failed', f.name, err);
+          new Notice(tr('追加に失敗：{name}', { name: f.name }));
         }
       }
-      if (done > 0) new Notice(`${done} 件を追加しました → ${this.dropTargetLabel()}`);
+      if (done > 0) new Notice(tr('{n} 件を追加しました → {target}', { n: done, target: this.dropTargetLabel() }));
       if (prefix) this.prefix = prefix;
     }).open();
   }
@@ -1177,15 +1391,15 @@ class ImageManagerView extends ItemView {
     // タイトル：プラグイン名、その下に画面名
     const title = top.createDiv({ cls: 'yosuke-im-title' });
     title.createDiv({ cls: 'yosuke-im-brand', text: 'Insert Image Plus' });
-    title.createDiv({ cls: 'yosuke-im-sub', text: '画像を管理する' });
+    title.createDiv({ cls: 'yosuke-im-sub', text: tr('画像を管理する') });
 
     // 1段目：フォルダ／検索／並び替え／件数
     const row1 = top.createDiv({ cls: 'yosuke-im-row' });
     const folderSel = row1.createEl('select', { cls: 'dropdown yosuke-im-folder' });
-    folderSel.createEl('option', { value: '', text: `すべてのフォルダ（${this.allFiles.length}）` });
+    folderSel.createEl('option', { value: '', text: tr('すべてのフォルダ（{n}）', { n: this.allFiles.length }) });
     for (const dir of this.folderOptions()) {
       const n = this.allFiles.filter((f) => this.folderOf(f) === dir).length;
-      folderSel.createEl('option', { value: dir, text: `${dir === '/' ? '（ルート）' : dir}（${n}）` });
+      folderSel.createEl('option', { value: dir, text: tr('{dir}（{n}）', { dir: dir === '/' ? tr('（ルート）') : dir, n }) });
     }
     folderSel.value = this.folder;
     folderSel.addEventListener('change', () => { this.folder = folderSel.value; this.prefix = null; this.renderTop(); this.applyFilter(); });
@@ -1193,19 +1407,19 @@ class ImageManagerView extends ItemView {
     const searchWrap = row1.createDiv({ cls: 'yosuke-im-searchwrap' });
     const sIcon = searchWrap.createSpan({ cls: 'yosuke-im-searchicon' }); setIcon(sIcon, 'search');
     const search = searchWrap.createEl('input', { type: 'search', cls: 'yosuke-im-search' });
-    search.placeholder = 'ファイル名で絞り込み…';
+    search.placeholder = tr('ファイル名で絞り込み…');
     search.value = this.query;
     search.addEventListener('input', () => { this.query = search.value; this.applyFilter(); });
 
     const sortSel = row1.createEl('select', { cls: 'dropdown yosuke-im-sort' });
-    for (const [k, label] of [['name', '名前順'], ['ctime', '作成日順'], ['mtime', '更新日順'], ['size', 'サイズ順'], ['refs', '参照数順']]) {
+    for (const [k, label] of [['name', tr('名前順')], ['ctime', tr('作成日順')], ['mtime', tr('更新日順')], ['size', tr('サイズ順')], ['refs', tr('参照数順')]]) {
       sortSel.createEl('option', { value: k, text: label });
     }
     sortSel.value = this.sortKey;
     sortSel.addEventListener('change', () => { this.sortKey = sortSel.value; this.applyFilter(); });
     const dirBtn = row1.createEl('button', { cls: 'clickable-icon yosuke-im-iconbtn' });
     setIcon(dirBtn, this.sortDesc ? 'arrow-down-wide-narrow' : 'arrow-up-narrow-wide');
-    dirBtn.setAttr('aria-label', this.sortDesc ? '降順' : '昇順');
+    dirBtn.setAttr('aria-label', this.sortDesc ? tr('降順') : tr('昇順'));
     dirBtn.addEventListener('click', () => { this.sortDesc = !this.sortDesc; this.renderTop(); this.applyFilter(); });
 
     this.countEl = row1.createSpan({ cls: 'yosuke-im-count' });
@@ -1223,14 +1437,14 @@ class ImageManagerView extends ItemView {
         if (this.prefix === value) b.addClass('is-active');
         b.addEventListener('click', () => { this.prefix = value; this.renderTop(); this.applyFilter(); });
       };
-      chip('すべて', null, files.length);
+      chip(tr('すべて'), null, files.length);
       for (const [p, n] of prefixes) chip(p, p, n);
       const none = files.filter((f) => !splitPrefix(f.basename).prefix).length;
-      if (none > 0 && prefixes.length > 0) chip('接頭辞なし', '__none__', none);
+      if (none > 0 && prefixes.length > 0) chip(tr('接頭辞なし'), '__none__', none);
       if (prefixes.length === 0) {
         row2.createSpan({
           cls: 'yosuke-im-muted',
-          text: mode === 'whitelist' ? '指定の接頭辞に一致するファイルがありません（設定で追加）' : '「接頭辞 - 内容」の形のファイルがありません',
+          text: mode === 'whitelist' ? tr('指定の接頭辞に一致するファイルがありません（設定で追加）') : tr('「接頭辞 - 内容」の形のファイルがありません'),
         });
       }
     }
@@ -1256,11 +1470,11 @@ class ImageManagerView extends ItemView {
     const q = this.query.toLowerCase().trim();
     if (q) files = files.filter((f) => f.basename.toLowerCase().includes(q));
     this.filtered = this.sortFiles(files);
-    this.countEl.setText(`${files.length} 件`);
+    this.countEl.setText(tr('{n} 件', { n: files.length }));
     this.rendered = 0;
     this.grid.empty();
     if (files.length === 0) {
-      this.grid.createDiv({ text: '該当するファイルがありません', cls: 'yosuke-ii-hint' });
+      this.grid.createDiv({ text: tr('該当するファイルがありません'), cls: 'yosuke-ii-hint' });
       return;
     }
     this.renderMore();
@@ -1295,8 +1509,8 @@ class ImageManagerView extends ItemView {
     if (this.plugin.settings.showRefBadge) {
       const n = this.refCount(file);
       const badge = frame.createDiv({ cls: 'yosuke-im-badge' + (n === 0 ? ' is-zero' : '') });
-      badge.setText(`${n} 参照`);
-      badge.setAttr('aria-label', `検出できた参照 ${n}`);
+      badge.setText(tr('{n} 参照', { n }));
+      badge.setAttr('aria-label', tr('検出できた参照 {n}', { n }));
     }
     frame.createDiv({ cls: 'yosuke-im-ext', text: kind === 'excalidraw' ? 'EXCALIDRAW' : file.extension.toUpperCase() });
 
@@ -1308,10 +1522,10 @@ class ImageManagerView extends ItemView {
       b.setAttr('aria-label', label);
       b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
     };
-    tool('file', 'Obsidianで開く', () => this.plugin.openInObsidian(file));
-    tool('copy', 'リンクをコピー', () => this.plugin.copyLink(file));
-    tool('pencil', 'リネーム', () => this.openRename(file));
-    tool('trash', '削除', () => this.confirmDelete(file));
+    tool('file', tr('Obsidianで開く'), () => this.plugin.openInObsidian(file));
+    tool('copy', tr('リンクをコピー'), () => this.plugin.copyLink(file));
+    tool('pencil', tr('リネーム'), () => this.openRename(file));
+    tool('trash', tr('削除'), () => this.confirmDelete(file));
 
     // 名前（接頭辞はチップ・内容は本文）
     let display = file.basename;
@@ -1353,12 +1567,12 @@ class ImageManagerView extends ItemView {
   confirmWebp(file, after) {
     const refs = this.refSources(file);
     const lines = [
-      `${file.name} を WebP に変換します。`,
-      `参照 ${refs.length} 件のリンクを新しいファイル名に張り替えます（書き換えられなかった分はそのまま残り、件数でお知らせします）。`,
-      '元ファイルは残します（このプラグインは元画像を消しません）。',
-      `品質：${Math.round((Number(this.plugin.settings.webpQuality) || 0.8) * 100)}%（設定で変更できます）`,
+      tr('{name} を WebP に変換します。', { name: file.name }),
+      tr('参照 {n} 件のリンクを新しいファイル名に張り替えます（書き換えられなかった分はそのまま残り、件数でお知らせします）。', { n: refs.length }),
+      tr('元ファイルは残します（このプラグインは元画像を消しません）。'),
+      tr('品質：{q}%（設定で変更できます）', { q: Math.round((Number(this.plugin.settings.webpQuality) || 0.8) * 100) }),
     ];
-    new ConfirmModal(this.app, 'WebPに変換', lines, refs, 'WebPに変換', async () => {
+    new ConfirmModal(this.app, tr('WebPに変換'), lines, refs, tr('WebPに変換'), async () => {
       const nf = await this.plugin.convertToWebp(file);
       if (after) after(nf instanceof TFile ? nf : null);
     }).open();
@@ -1369,25 +1583,25 @@ class ImageManagerView extends ItemView {
   confirmDelete(file, after) {
     if (!this.plugin.refsReady()) {
       new Notice(this.plugin.linksDirty
-        ? '参照情報を更新中です。少し待ってからもう一度お試しください。'
-        : '参照情報の解析完了をまだ確認できていません。どれかノートを1つ保存すると解析が走り、完了後に削除できるようになります。');
+        ? tr('参照情報を更新中です。少し待ってからもう一度お試しください。')
+        : tr('参照情報の解析完了をまだ確認できていません。どれかノートを1つ保存すると解析が走り、完了後に削除できるようになります。'));
       return;
     }
     const sources = this.plugin.currentRefSources(file);
     if (sources.length > 0) {
-      new Notice(`${sources.length} 件のノートから参照されているため削除しません。参照を外してからお試しください。`);
+      new Notice(tr('{n} 件のノートから参照されているため削除しません。参照を外してからお試しください。', { n: sources.length }));
       return;
     }
     const lines = [
-      `${file.name} を削除します。`,
-      'Obsidian の「削除したファイル」設定に従います（システムのゴミ箱／Vault内 .trash／完全削除）。',
-      '検出できた参照は 0 件です。ただし Canvas・frontmatter の素の文字列・コードブロック内の参照、エディタで入力中でまだ保存されていない参照は検出できません。',
+      tr('{name} を削除します。', { name: file.name }),
+      tr('Obsidian の「削除したファイル」設定に従います（システムのゴミ箱／Vault内 .trash／完全削除）。'),
+      tr('検出できた参照は 0 件です。ただし Canvas・frontmatter の素の文字列・コードブロック内の参照、エディタで入力中でまだ保存されていない参照は検出できません。'),
     ];
-    new ConfirmModal(this.app, '削除', lines, [], '削除する', async () => {
+    new ConfirmModal(this.app, tr('削除'), lines, [], tr('削除する'), async () => {
       // 実行直前にもう一度確認（ダイアログを開いている間に参照が付いたり、参照情報が変わったりし得る）
-      if (!this.plugin.refsReady()) { new Notice('参照情報の準備が終わっていないため削除しません。'); if (after) after(file); return; }
+      if (!this.plugin.refsReady()) { new Notice(tr('参照情報の準備が終わっていないため削除しません。')); if (after) after(file); return; }
       const now = this.plugin.currentRefSources(file);
-      if (now.length > 0) { new Notice(`削除直前に ${now.length} 件の参照が見つかったため削除しません。`); if (after) after(file); return; }
+      if (now.length > 0) { new Notice(tr('削除直前に {n} 件の参照が見つかったため削除しません。', { n: now.length })); if (after) after(file); return; }
       await this.plugin.trashFile(file);
       if (after) after(null);
     }, true).open();
@@ -1418,23 +1632,23 @@ class DropNameModal extends Modal {
     contentEl.empty();
     contentEl.addClass('yosuke-im-modal');
     const single = this.files.length === 1;
-    contentEl.createEl('h3', { text: single ? '画像を追加' : `${this.files.length} 件の画像を追加` });
-    contentEl.createEl('p', { cls: 'yosuke-im-muted', text: `保存先：${this.targetLabel}` });
+    contentEl.createEl('h3', { text: single ? tr('画像を追加') : tr('{n} 件の画像を追加', { n: this.files.length }) });
+    contentEl.createEl('p', { cls: 'yosuke-im-muted', text: tr('保存先：{target}', { target: this.targetLabel }) });
 
     const row = contentEl.createDiv({ cls: 'yosuke-im-rename' });
     const sel = row.createEl('select', { cls: 'dropdown' });
-    sel.createEl('option', { value: '', text: '（接頭辞なし）' });
+    sel.createEl('option', { value: '', text: tr('（接頭辞なし）') });
     for (const p of this.prefixes) sel.createEl('option', { value: p, text: p });
-    sel.createEl('option', { value: '__new__', text: '＋ 新しい接頭辞…' });
+    sel.createEl('option', { value: '__new__', text: tr('＋ 新しい接頭辞…') });
     sel.value = this.currentPrefix && this.prefixes.includes(this.currentPrefix) ? this.currentPrefix : '';
     const newPrefix = row.createEl('input', { type: 'text', cls: 'yosuke-im-newprefix' });
-    newPrefix.placeholder = '新しい接頭辞';
+    newPrefix.placeholder = tr('新しい接頭辞');
     newPrefix.hidden = true;
     row.createSpan({ text: PREFIX_SEP.trim(), cls: 'yosuke-im-sep' });
     const bodyInput = row.createEl('input', { type: 'text', cls: 'yosuke-im-body-input' });
     const origBase = this.files[0].name.replace(/\.[^.]+$/, '');
     bodyInput.value = single ? origBase : '';
-    bodyInput.placeholder = single ? '内容' : '（複数：元のファイル名をそのまま使います）';
+    bodyInput.placeholder = single ? tr('内容') : tr('（複数：元のファイル名をそのまま使います）');
     bodyInput.disabled = !single;
 
     const preview = contentEl.createDiv({ cls: 'yosuke-im-muted yosuke-im-preview-name' });
@@ -1443,7 +1657,7 @@ class DropNameModal extends Modal {
       const p = prefixValue();
       const sample = single ? (bodyInput.value.trim() || origBase) : origBase;
       const ext = this.files[0].name.split('.').pop();
-      preview.setText(`→ ${p ? p + PREFIX_SEP : ''}${sample}.${ext}${single ? '' : ' など'}`);
+      preview.setText(`→ ${p ? p + PREFIX_SEP : ''}${sample}.${ext}${single ? '' : tr(' など')}`);
     };
     sel.addEventListener('change', () => { newPrefix.hidden = sel.value !== '__new__'; if (!newPrefix.hidden) newPrefix.focus(); updatePreview(); });
     newPrefix.addEventListener('input', updatePreview);
@@ -1453,9 +1667,9 @@ class DropNameModal extends Modal {
     const submit = async () => { const p = prefixValue(); const b = bodyInput.value.trim(); this.close(); await this.onSubmit(p, b); };
     bodyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
     const btns = contentEl.createDiv({ cls: 'yosuke-im-modal-btns' });
-    const ok = btns.createEl('button', { text: '追加', cls: 'mod-cta' });
+    const ok = btns.createEl('button', { text: tr('追加'), cls: 'mod-cta' });
     ok.addEventListener('click', submit);
-    const cancel = btns.createEl('button', { text: 'キャンセル' });
+    const cancel = btns.createEl('button', { text: tr('キャンセル') });
     cancel.addEventListener('click', () => this.close());
     setTimeout(() => { if (single) { bodyInput.focus(); bodyInput.select(); } else sel.focus(); }, 0);
   }
@@ -1512,9 +1726,9 @@ class DetailModal extends Modal {
     const side = main.createDiv({ cls: 'yosuke-im-side' });
 
     // 参照
-    side.createDiv({ cls: 'yosuke-im-section', text: `検出できた参照 ${refs.length}` });
+    side.createDiv({ cls: 'yosuke-im-section', text: tr('検出できた参照 {n}', { n: refs.length }) });
     if (refs.length === 0) {
-      side.createDiv({ cls: 'yosuke-im-muted', text: 'Markdown内のリンク・埋め込みからは見つかりませんでした。' });
+      side.createDiv({ cls: 'yosuke-im-muted', text: tr('Markdown内のリンク・埋め込みからは見つかりませんでした。') });
     } else {
       const list = side.createDiv({ cls: 'yosuke-im-reflist' });
       for (const src of refs) {
@@ -1524,7 +1738,7 @@ class DetailModal extends Modal {
         item.addEventListener('click', () => { this.close(); this.view.jumpToRef(src, file); });
       }
     }
-    side.createDiv({ cls: 'yosuke-im-muted yosuke-im-note', text: '※ Canvas / frontmatterの素の文字列 / コードブロック内は検出できません。' });
+    side.createDiv({ cls: 'yosuke-im-muted yosuke-im-note', text: tr('※ Canvas / frontmatterの素の文字列 / コードブロック内は検出できません。') });
 
     // 操作
     const act = side.createDiv({ cls: 'yosuke-im-actions' });
@@ -1538,47 +1752,47 @@ class DetailModal extends Modal {
     };
     const after = (nf) => this.swap(nf);
 
-    act.createDiv({ cls: 'yosuke-im-section', text: '開く' });
-    btn('Obsidianで開く', 'file', () => { this.close(); this.plugin.openInObsidian(file); });
-    btn('OS標準アプリで開く', 'external-link', () => this.plugin.openWithDefaultApp(file));
-    btn('ファイルの場所を表示', 'folder-open', () => this.plugin.showInFolder(file));
-    btn('リンクをコピー', 'copy', () => this.plugin.copyLink(file));
+    act.createDiv({ cls: 'yosuke-im-section', text: tr('開く') });
+    btn(tr('Obsidianで開く'), 'file', () => { this.close(); this.plugin.openInObsidian(file); });
+    btn(tr('OS標準アプリで開く'), 'external-link', () => this.plugin.openWithDefaultApp(file));
+    btn(tr('ファイルの場所を表示'), 'folder-open', () => this.plugin.showInFolder(file));
+    btn(tr('リンクをコピー'), 'copy', () => this.plugin.copyLink(file));
 
-    act.createDiv({ cls: 'yosuke-im-section', text: '整える' });
+    act.createDiv({ cls: 'yosuke-im-section', text: tr('整える') });
     const auto = this.plugin.linksAutoUpdate();
     const linkGate = auto === true ? null
       : auto === false
-        ? 'Obsidian設定「ファイルとリンク → 内部リンクを自動更新」をONにすると使えます（OFFだとリンクが切れるため）'
-        : 'リンク自動更新の設定を確認できないため無効にしています';
-    btn('リネーム', 'pencil', () => this.view.openRename(file, after), { disabled: !!linkGate, reason: linkGate });
-    btn('移動', 'folder-input', () => this.view.openMove(file, after), { disabled: !!linkGate, reason: linkGate });
+        ? tr('Obsidian設定「ファイルとリンク → 内部リンクを自動更新」をONにすると使えます（OFFだとリンクが切れるため）')
+        : tr('リンク自動更新の設定を確認できないため無効にしています');
+    btn(tr('リネーム'), 'pencil', () => this.view.openRename(file, after), { disabled: !!linkGate, reason: linkGate });
+    btn(tr('移動'), 'folder-input', () => this.view.openMove(file, after), { disabled: !!linkGate, reason: linkGate });
     if (linkGate) act.createDiv({ cls: 'yosuke-im-muted yosuke-im-note', text: linkGate });
     if (kind === 'image' && WEBP_SOURCE_EXTS.includes(file.extension.toLowerCase())) {
       const sup = this.plugin.webpSupported;
-      const reason = sup === false ? 'この環境の描画エンジンはWebP書き出しに対応していません' : sup === null ? '対応確認中…' : null;
-      btn('WebPに変換', 'image-down', () => this.view.confirmWebp(file, after), { disabled: !!reason, reason });
+      const reason = sup === false ? tr('この環境の描画エンジンはWebP書き出しに対応していません') : sup === null ? tr('対応確認中…') : null;
+      btn(tr('WebPに変換'), 'image-down', () => this.view.confirmWebp(file, after), { disabled: !!reason, reason });
     }
 
-    act.createDiv({ cls: 'yosuke-im-section', text: '削除' });
+    act.createDiv({ cls: 'yosuke-im-section', text: tr('削除') });
     if (refs.length === 0) {
-      btn('削除（Obsidian の削除設定に従う）', 'trash', () => this.view.confirmDelete(file, after), { danger: true });
+      btn(tr('削除（Obsidian の削除設定に従う）'), 'trash', () => this.view.confirmDelete(file, after), { danger: true });
     } else {
-      btn('削除', 'trash', null, { disabled: true, reason: `参照が ${refs.length} 件あるため削除できません。参照を外してからお試しください` });
+      btn(tr('削除'), 'trash', null, { disabled: true, reason: tr('参照が {n} 件あるため削除できません。参照を外してからお試しください', { n: refs.length }) });
     }
 
     // 詳細
     const info = contentEl.createDiv({ cls: 'yosuke-im-info' });
-    info.createDiv({ cls: 'yosuke-im-section', text: '詳細' });
+    info.createDiv({ cls: 'yosuke-im-section', text: tr('詳細') });
     const table = info.createDiv({ cls: 'yosuke-im-table' });
     const row = (k, v) => {
       const r = table.createDiv({ cls: 'yosuke-im-trow' });
       r.createSpan({ cls: 'yosuke-im-tk', text: k });
       r.createSpan({ cls: 'yosuke-im-tv', text: v });
     };
-    row('パス', file.path);
-    row('サイズ', humanSize(file.stat.size));
-    row('作成', formatDate(file.stat.ctime));
-    row('更新', formatDate(file.stat.mtime));
+    row(tr('パス'), file.path);
+    row(tr('サイズ'), humanSize(file.stat.size));
+    row(tr('作成'), formatDate(file.stat.ctime));
+    row(tr('更新'), formatDate(file.stat.mtime));
   }
 
   onClose() {
@@ -1599,25 +1813,25 @@ class RenameModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass('yosuke-im-modal');
-    contentEl.createEl('h3', { text: 'リネーム' });
+    contentEl.createEl('h3', { text: tr('リネーム') });
     let base = this.file.basename;
     if (fileKind(this.file) === 'excalidraw') base = base.replace(/\.excalidraw$/i, '');
     const { prefix, body } = splitPrefix(base);
 
     const row = contentEl.createDiv({ cls: 'yosuke-im-rename' });
     const sel = row.createEl('select', { cls: 'dropdown' });
-    sel.createEl('option', { value: '', text: '（接頭辞なし）' });
+    sel.createEl('option', { value: '', text: tr('（接頭辞なし）') });
     for (const p of this.prefixes) sel.createEl('option', { value: p, text: p });
-    sel.createEl('option', { value: '__new__', text: '＋ 新しい接頭辞…' });
+    sel.createEl('option', { value: '__new__', text: tr('＋ 新しい接頭辞…') });
     sel.value = prefix && this.prefixes.includes(prefix) ? prefix : '';
     const newPrefix = row.createEl('input', { type: 'text', cls: 'yosuke-im-newprefix' });
-    newPrefix.placeholder = '新しい接頭辞';
+    newPrefix.placeholder = tr('新しい接頭辞');
     newPrefix.hidden = true;
     if (prefix && !this.prefixes.includes(prefix)) { sel.value = '__new__'; newPrefix.hidden = false; newPrefix.value = prefix; }
     row.createSpan({ text: PREFIX_SEP.trim(), cls: 'yosuke-im-sep' });
     const bodyInput = row.createEl('input', { type: 'text', cls: 'yosuke-im-body-input' });
     bodyInput.value = body;
-    bodyInput.placeholder = '内容';
+    bodyInput.placeholder = tr('内容');
 
     sel.addEventListener('change', () => {
       newPrefix.hidden = sel.value !== '__new__';
@@ -1639,9 +1853,9 @@ class RenameModal extends Modal {
     const submit = async () => { const v = compose(); this.close(); await this.onSubmit(v); };
     bodyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
     const btns = contentEl.createDiv({ cls: 'yosuke-im-modal-btns' });
-    const ok = btns.createEl('button', { text: 'リネーム', cls: 'mod-cta' });
+    const ok = btns.createEl('button', { text: tr('リネーム'), cls: 'mod-cta' });
     ok.addEventListener('click', submit);
-    const cancel = btns.createEl('button', { text: 'キャンセル' });
+    const cancel = btns.createEl('button', { text: tr('キャンセル') });
     cancel.addEventListener('click', () => this.close());
     setTimeout(() => { bodyInput.focus(); bodyInput.select(); }, 0);
   }
@@ -1653,14 +1867,14 @@ class FolderSuggestModal extends FuzzySuggestModal {
   constructor(app, onChoose) {
     super(app);
     this.onChoose = onChoose;
-    this.setPlaceholder('移動先フォルダを選ぶ…');
+    this.setPlaceholder(tr('移動先フォルダを選ぶ…'));
   }
   getItems() {
     return this.app.vault.getAllLoadedFiles()
       .filter((f) => f instanceof TFolder)
       .sort((a, b) => a.path.localeCompare(b.path, 'ja'));
   }
-  getItemText(folder) { return folder.path === '/' ? '（ルート）' : folder.path; }
+  getItemText(folder) { return folder.path === '/' ? tr('（ルート）') : folder.path; }
   onChooseItem(folder) { this.onChoose(folder); }
 }
 
@@ -1684,7 +1898,7 @@ class ConfirmModal extends Modal {
     const btns = contentEl.createDiv({ cls: 'yosuke-im-modal-btns' });
     const ok = btns.createEl('button', { text: this.okLabel, cls: this.danger ? 'mod-warning' : 'mod-cta' });
     ok.addEventListener('click', async () => { this.close(); await this.onConfirm(); });
-    const cancel = btns.createEl('button', { text: 'キャンセル' });
+    const cancel = btns.createEl('button', { text: tr('キャンセル') });
     cancel.addEventListener('click', () => this.close());
   }
   onClose() { this.contentEl.empty(); }
@@ -1708,7 +1922,7 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     const goTab = (id) => { this.activeTab = id; this.display(); };
 
     const intro = containerEl.createDiv({ cls: 'yosuke-ii-guide-intro' });
-    intro.createEl('p', { text: 'ファイル名の頭に「接頭辞 - 」を付けるだけで、画像と Excalidraw の図がカテゴリ分けされ、一覧から選んで挿入できます。設定はこの3つだけ押さえれば使えます。' });
+    intro.createEl('p', { text: tr('ファイル名の頭に「接頭辞 - 」を付けるだけで、画像と Excalidraw の図がカテゴリ分けされ、一覧から選んで挿入できます。設定はこの3つだけ押さえれば使えます。') });
 
     const card = (n, title, lines, status, btnLabel, tabId) => {
       const el = containerEl.createDiv({ cls: 'yosuke-ii-guide-card' + (status.done ? ' is-done' : '') });
@@ -1716,7 +1930,7 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       head.createSpan({ text: String(n), cls: 'yosuke-ii-guide-num' });
       head.createSpan({ text: title, cls: 'yosuke-ii-guide-title' });
       const st = head.createSpan({ text: status.text, cls: 'yosuke-ii-guide-status' + (status.done ? ' is-done' : '') });
-      st.setAttr('aria-label', status.done ? '済み' : 'まだ');
+      st.setAttr('aria-label', status.done ? tr('済み') : tr('まだ'));
       const body = el.createDiv({ cls: 'yosuke-ii-guide-body' });
       for (const line of lines) body.createEl('p', { text: line });
       if (btnLabel) {
@@ -1725,24 +1939,24 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       }
     };
 
-    card(1, '名前で分ける', [
-      '「icon - 矢印.png」「illustration - 図解の流れ.md」のように、名前の頭に「接頭辞 - 」を付けます。',
-      '接頭辞がそのまま一覧のカテゴリになります。まだ付いていないファイルは「画像を管理する」のリネームで付けられます。',
+    card(1, tr('名前で分ける'), [
+      tr('「icon - 矢印.png」「illustration - 図解の流れ.md」のように、名前の頭に「接頭辞 - 」を付けます。'),
+      tr('接頭辞がそのまま一覧のカテゴリになります。まだ付いていないファイルは「画像を管理する」のリネームで付けられます。'),
     ], withPrefix.length > 0
-      ? { done: true, text: `接頭辞付き ${withPrefix.length} 枚` }
-      : { done: false, text: '接頭辞付きのファイルがまだありません' },
-    '画像の種類を選ぶ', 'general');
+      ? { done: true, text: tr('接頭辞付き {n} 枚', { n: withPrefix.length }) }
+      : { done: false, text: tr('接頭辞付きのファイルがまだありません') },
+    tr('画像の種類を選ぶ'), 'general');
 
-    card(2, 'Excalidraw の図も候補にする', [
-      'コミュニティプラグイン「Excalidraw」が必要です。',
-      '図は接頭辞（icon / illustration など）が付いたものだけ候補になります。作業中の図は一覧に混ざりません。',
+    card(2, tr('Excalidraw の図も候補にする'), [
+      tr('コミュニティプラグイン「Excalidraw」が必要です。'),
+      tr('図は接頭辞（icon / illustration など）が付いたものだけ候補になります。作業中の図は一覧に混ざりません。'),
     ], !hasEA
-      ? { done: false, text: 'Excalidraw プラグインが見つかりません' }
-      : (drawings.length > 0 ? { done: true, text: `候補の図 ${drawings.length} 枚` } : { done: false, text: '候補になる図がまだありません' }),
-    '図の候補を選ぶ', 'general');
+      ? { done: false, text: tr('Excalidraw プラグインが見つかりません') }
+      : (drawings.length > 0 ? { done: true, text: tr('候補の図 {n} 枚', { n: drawings.length }) } : { done: false, text: tr('候補になる図がまだありません') }),
+    tr('図の候補を選ぶ'), 'general');
 
     // 3：使う（リボンの2アイコン。実物のアイコンを名前の横に描いて「どれか」を分からせる）
-    card(3, '使う', [], { done: images.length + drawings.length > 0, text: `画像 ${images.length} 枚 / 図 ${drawings.length} 枚` }, null, null);
+    card(3, tr('使う'), [], { done: images.length + drawings.length > 0, text: tr('画像 {a} 枚 / 図 {b} 枚', { a: images.length, b: drawings.length }) }, null, null);
     const useBody = containerEl.lastElementChild.querySelector('.yosuke-ii-guide-body');
     const tool = (icon, name, steps, items, command) => {
       const box = useBody.createDiv({ cls: 'yosuke-ii-guide-tool' });
@@ -1755,23 +1969,23 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         const ul = body.createEl('ul', { cls: 'yosuke-ii-guide-list' });
         for (const it of items) ul.createEl('li', { text: it });
       }
-      body.createDiv({ text: `コマンドパレットからも呼べます：「${command}」。ホットキーは 設定 → ホットキー で付けられます。`, cls: 'yosuke-ii-guide-note' });
+      body.createDiv({ text: tr('コマンドパレットからも呼べます：「{command}」。ホットキーは 設定 → ホットキー で付けられます。', { command }), cls: 'yosuke-ii-guide-note' });
     };
-    tool('image-plus', '画像を挿入する', [
-      'ノートか Excalidraw を開いて、左のリボンのこのアイコンを押す',
-      '→ カテゴリを選ぶ → 1枚選ぶ → その場に入る',
-    ], null, 'Insert Image Plus: 画像を挿入する');
-    tool('gallery-thumbnails', '画像を管理する', [
-      '左のリボンのこのアイコンを押すと、画像と図の一覧がタブで開く',
-      '1枚ずつ手入れする（一括操作はない）',
+    tool('image-plus', tr('画像を挿入する'), [
+      tr('ノートか Excalidraw を開いて、左のリボンのこのアイコンを押す'),
+      tr('→ カテゴリを選ぶ → 1枚選ぶ → その場に入る'),
+    ], null, tr('Insert Image Plus: 画像を挿入する'));
+    tool('gallery-thumbnails', tr('画像を管理する'), [
+      tr('左のリボンのこのアイコンを押すと、画像と図の一覧がタブで開く'),
+      tr('1枚ずつ手入れする（一括操作はない）'),
     ], [
-      'Finder から画像を落とす → 接頭辞を選んで保存',
-      'リネーム（接頭辞を付け直す）',
-      'フォルダへ移動',
-      'WebP に変換（元の画像は残す）',
-      '削除（検出できた参照が 0 件のときだけ・Obsidian の削除設定に従う）',
-      'どのノートで使っているか（参照）を見る',
-    ], 'Insert Image Plus: 画像を管理する');
+      tr('Finder から画像を落とす → 接頭辞を選んで保存'),
+      tr('リネーム（接頭辞を付け直す）'),
+      tr('フォルダへ移動'),
+      tr('WebP に変換（元の画像は残す）'),
+      tr('削除（検出できた参照が 0 件のときだけ・Obsidian の削除設定に従う）'),
+      tr('どのノートで使っているか（参照）を見る'),
+    ], tr('Insert Image Plus: 画像を管理する'));
   }
 
   display() {
@@ -1779,7 +1993,7 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     root.empty();
 
     // タブ（一般／画像／Excalidraw）。選択はセッション内だけ覚える
-    const TABS = [['guide', 'はじめに'], ['general', '一般'], ['insert', '挿入'], ['manager', '管理']];
+    const TABS = [['guide', tr('はじめに')], ['general', tr('一般')], ['insert', tr('挿入')], ['manager', tr('管理')]];
     const tab = this.activeTab || 'guide';
     const bar = root.createDiv({ cls: 'yosuke-ii-tabs' });
     for (const [id, label] of TABS) {
@@ -1792,11 +2006,11 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     const prefixSection = (heading, modeKey, listKey, note) => {
       new Setting(containerEl).setName(heading).setHeading();
       new Setting(containerEl)
-        .setName('接頭辞の出し方')
-        .setDesc(`${note} 自動＝ファイル名の「接頭辞 - 内容」から集計。指定のみ＝下のリストにある接頭辞だけ。OFF＝カテゴリを出さない。`)
+        .setName(tr('接頭辞の出し方'))
+        .setDesc(`${note} ${tr('自動＝ファイル名の「接頭辞 - 内容」から集計。指定のみ＝下のリストにある接頭辞だけ。OFF＝カテゴリを出さない。')}`)
         .addDropdown((d) => {
-          d.addOption('auto', '自動（全部）');
-          d.addOption('whitelist', '指定の接頭辞のみ');
+          d.addOption('auto', tr('自動（全部）'));
+          d.addOption('whitelist', tr('指定の接頭辞のみ'));
           d.addOption('off', 'OFF');
           d.setValue(this.plugin.settings[modeKey] || 'auto').onChange(async (v) => {
             this.plugin.settings[modeKey] = v; await this.plugin.saveSettings(); this.display();
@@ -1804,8 +2018,8 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         });
       if ((this.plugin.settings[modeKey] || 'auto') === 'whitelist') {
         new Setting(containerEl)
-          .setName('指定する接頭辞')
-          .setDesc('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致したものだけがカテゴリになります。')
+          .setName(tr('指定する接頭辞'))
+          .setDesc(tr('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致したものだけがカテゴリになります。'))
           .addTextArea((t) => {
             t.setValue((this.plugin.settings[listKey] || []).join('\n'));
             t.setPlaceholder('icon\nlogo\nstick');
@@ -1822,8 +2036,8 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
 
     if (tab === 'general') {
     // 画像：拡張子ごとに ON/OFF（jpg と jpeg は一組）
-    new Setting(containerEl).setName('対象にする画像').setHeading();
-    containerEl.createEl('p', { text: 'OFF にした拡張子は一覧にも、ドラッグ＆ドロップの受付にも出ません。', cls: 'setting-item-description' });
+    new Setting(containerEl).setName(tr('対象にする画像')).setHeading();
+    containerEl.createEl('p', { text: tr('OFF にした拡張子は一覧にも、ドラッグ＆ドロップの受付にも出ません。'), cls: 'setting-item-description' });
     const extGroups = [['png'], ['jpg', 'jpeg'], ['svg'], ['webp'], ['gif'], ['avif'], ['bmp']];
     const extRow = containerEl.createDiv({ cls: 'yosuke-ii-extgrid' });
     for (const group of extGroups) {
@@ -1838,30 +2052,30 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         }));
     }
 
-    new Setting(containerEl).setName('対象にする Excalidraw').setHeading();
+    new Setting(containerEl).setName(tr('対象にする Excalidraw')).setHeading();
     const hasEA = !!this.plugin.getEA();
     containerEl.createEl('p', {
       text: hasEA
-        ? 'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です（このVaultでは有効になっています）。'
-        : 'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。',
+        ? tr('Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です（このVaultでは有効になっています）。')
+        : tr('Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。'),
       cls: 'setting-item-description' + (hasEA ? '' : ' yosuke-ii-warn'),
     });
     new Setting(containerEl)
-      .setName('Excalidraw を候補に入れる')
-      .setDesc('埋め込むと図がそのまま描画される。')
+      .setName(tr('Excalidraw を候補に入れる'))
+      .setDesc(tr('埋め込むと図がそのまま描画される。'))
       .addToggle((t) => t.setValue(this.plugin.settings.includeExcalidraw).onChange(async (v) => {
         this.plugin.settings.includeExcalidraw = v; await this.plugin.saveSettings();
       }));
     new Setting(containerEl)
-      .setName('接頭辞が付いた図だけ候補にする')
-      .setDesc('ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。')
+      .setName(tr('接頭辞が付いた図だけ候補にする'))
+      .setDesc(tr('ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。'))
       .addToggle((t) => t.setValue(this.plugin.settings.excalidrawPrefixOnly !== false).onChange(async (v) => {
         this.plugin.settings.excalidrawPrefixOnly = v; await this.plugin.saveSettings(); this.display();
       }));
     if (this.plugin.settings.excalidrawPrefixOnly !== false) {
       new Setting(containerEl)
-        .setName('候補にする図の接頭辞')
-        .setDesc('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。')
+        .setName(tr('候補にする図の接頭辞'))
+        .setDesc(tr('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。'))
         .addTextArea((t) => {
           t.setValue((this.plugin.settings.excalidrawPrefixes || []).join('\n'));
           t.setPlaceholder('icon\nillustration\nlogo');
@@ -1873,42 +2087,42 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         });
     }
     new Setting(containerEl)
-      .setName('Excalidraw の判定')
-      .setDesc('名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。')
+      .setName(tr('Excalidraw の判定'))
+      .setDesc(tr('名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。'))
       .addDropdown((d) => d
-        .addOption('frontmatter', '名前＋frontmatter')
-        .addOption('name', '名前だけ')
+        .addOption('frontmatter', tr('名前＋frontmatter'))
+        .addOption('name', tr('名前だけ'))
         .setValue(this.plugin.settings.excalidrawDetect || 'frontmatter')
         .onChange(async (v) => {
           this.plugin.settings.excalidrawDetect = v; await this.plugin.saveSettings();
         }));
     new Setting(containerEl)
-      .setName('Excalidraw のサムネを表示')
-      .setDesc('一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。')
+      .setName(tr('Excalidraw のサムネを表示'))
+      .setDesc(tr('一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。'))
       .addToggle((t) => t.setValue(this.plugin.settings.excalidrawThumbnails).onChange(async (v) => {
         this.plugin.settings.excalidrawThumbnails = v; await this.plugin.saveSettings();
       }));
 
-    new Setting(containerEl).setName('スコープ（任意）').setHeading();
+    new Setting(containerEl).setName(tr('スコープ（任意）')).setHeading();
     containerEl.createEl('p', {
-      text: '空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。',
+      text: tr('空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。'),
       cls: 'setting-item-description',
     });
     (this.plugin.settings.folders || []).forEach((folder, index) => {
       const s = new Setting(containerEl)
         .addText((text) => {
-          text.setValue(folder).setPlaceholder('例：02_Configs/Extra').onChange(async (v) => {
+          text.setValue(folder).setPlaceholder(tr('例：02_Configs/Extra')).onChange(async (v) => {
             this.plugin.settings.folders[index] = v.trim(); await this.plugin.saveSettings();
           });
           text.inputEl.addClass('yosuke-ii-wide');
         })
-        .addExtraButton((b) => b.setIcon('trash').setTooltip('削除').onClick(async () => {
+        .addExtraButton((b) => b.setIcon('trash').setTooltip(tr('削除')).onClick(async () => {
           this.plugin.settings.folders.splice(index, 1); await this.plugin.saveSettings(); this.display();
         }));
       s.infoEl.remove();
     });
     new Setting(containerEl).addButton((b) => {
-      b.setButtonText('＋ 絞り込むフォルダを追加').onClick(async () => {
+      b.setButtonText(tr('＋ 絞り込むフォルダを追加')).onClick(async () => {
         this.plugin.settings.folders.push(''); await this.plugin.saveSettings(); this.display();
       });
     });
@@ -1916,36 +2130,36 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     }
 
     if (tab === 'insert') {
-    new Setting(containerEl).setName('挿入の仕方').setHeading();
+    new Setting(containerEl).setName(tr('挿入の仕方')).setHeading();
     new Setting(containerEl)
-      .setName('一覧の横並び数（デスクトップ）')
-      .setDesc('挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。')
+      .setName(tr('一覧の横並び数（デスクトップ）'))
+      .setDesc(tr('挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。'))
       .addSlider((sl) => sl.setLimits(2, 8, 1).setValue(Math.min(8, Math.max(2, parseInt(this.plugin.settings.pickerColumns, 10) || 5))).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.pickerColumns = v; await this.plugin.saveSettings(); }));
     new Setting(containerEl)
-      .setName('一覧の横並び数（スマホ）')
-      .setDesc('スマホ版 Obsidian で開いたときの枚数。画面が狭いので少なめに。既定 3。')
+      .setName(tr('一覧の横並び数（スマホ）'))
+      .setDesc(tr('スマホ版 Obsidian で開いたときの枚数。画面が狭いので少なめに。既定 3。'))
       .addSlider((sl) => sl.setLimits(2, 6, 1).setValue(Math.min(6, Math.max(2, parseInt(this.plugin.settings.pickerColumnsMobile, 10) || 3))).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.pickerColumnsMobile = v; await this.plugin.saveSettings(); }));
     new Setting(containerEl)
-      .setName('挿入形式')
-      .setDesc('トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。')
+      .setName(tr('挿入形式'))
+      .setDesc(tr('トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。'))
       .addDropdown((d) => {
-        d.addOption('transclusion', 'トランスクルージョン ![[…]]');
-        d.addOption('wikilink', 'リンク [[…]]');
+        d.addOption('transclusion', tr('トランスクルージョン ![[…]]'));
+        d.addOption('wikilink', tr('リンク [[…]]'));
         d.setValue(this.plugin.settings.insertFormat).onChange(async (v) => {
           this.plugin.settings.insertFormat = v; await this.plugin.saveSettings();
         });
       });
     new Setting(containerEl)
-      .setName('既定の幅（px）')
-      .setDesc('入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。')
-      .addText((t) => t.setValue(this.plugin.settings.defaultWidth).setPlaceholder('例：200').onChange(async (v) => {
+      .setName(tr('既定の幅（px）'))
+      .setDesc(tr('入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。'))
+      .addText((t) => t.setValue(this.plugin.settings.defaultWidth).setPlaceholder(tr('例：200')).onChange(async (v) => {
         this.plugin.settings.defaultWidth = v.replace(/[^0-9]/g, ''); await this.plugin.saveSettings();
       }));
     new Setting(containerEl)
-      .setName('Excalidraw に置くときの大きさ（接頭辞ごと）')
-      .setDesc('キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。')
+      .setName(tr('Excalidraw に置くときの大きさ（接頭辞ごと）'))
+      .setDesc(tr('キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。'))
       .addTextArea((t) => {
         const map = this.plugin.settings.excalidrawInsertSizes || {};
         t.setValue(Object.keys(map).map((k) => `${k}: ${map[k]}`).join('\n'));
@@ -1961,33 +2175,33 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         });
       });
     new Setting(containerEl)
-      .setName('上に無い接頭辞の大きさ（px）')
-      .setDesc('0（既定）＝Excalidraw に任せる（長辺 500px まで縮小）。')
-      .addText((t) => t.setValue(String(this.plugin.settings.excalidrawInsertSize ?? 0)).setPlaceholder('0＝Excalidraw に任せる').onChange(async (v) => {
+      .setName(tr('上に無い接頭辞の大きさ（px）'))
+      .setDesc(tr('0（既定）＝Excalidraw に任せる（長辺 500px まで縮小）。'))
+      .addText((t) => t.setValue(String(this.plugin.settings.excalidrawInsertSize ?? 0)).setPlaceholder(tr('0＝Excalidraw に任せる')).onChange(async (v) => {
         const n = parseInt(v.replace(/[^0-9]/g, ''), 10); this.plugin.settings.excalidrawInsertSize = isNaN(n) ? 0 : n; await this.plugin.saveSettings();
       }));
     new Setting(containerEl)
-      .setName('「最近使った」の保持数')
+      .setName(tr('「最近使った」の保持数'))
       .addText((t) => t.setValue(String(this.plugin.settings.recentLimit)).onChange(async (v) => {
         const n = parseInt(v, 10); this.plugin.settings.recentLimit = isNaN(n) ? 40 : n; await this.plugin.saveSettings();
       }));
 
-    prefixSection('挿入ピッカーの接頭辞', 'insertPrefixMode', 'insertPrefixWhitelist', '「画像を挿入する」のカテゴリ一覧に効きます。');
+    prefixSection(tr('挿入ピッカーの接頭辞'), 'insertPrefixMode', 'insertPrefixWhitelist', tr('「画像を挿入する」のカテゴリ一覧に効きます。'));
     }
 
     if (tab === 'manager') {
-    prefixSection('管理画面の接頭辞', 'prefixMode', 'prefixWhitelist', '「画像を管理する」の上部チップに効きます。');
+    prefixSection(tr('管理画面の接頭辞'), 'prefixMode', 'prefixWhitelist', tr('「画像を管理する」の上部チップに効きます。'));
 
-    new Setting(containerEl).setName('カードと変換').setHeading();
+    new Setting(containerEl).setName(tr('カードと変換')).setHeading();
     new Setting(containerEl)
-      .setName('カードに参照数を表示')
-      .setDesc('Markdown内のリンク・埋め込みから検出できた参照の数。0でも「使っていない」とは限りません。')
+      .setName(tr('カードに参照数を表示'))
+      .setDesc(tr('Markdown内のリンク・埋め込みから検出できた参照の数。0でも「使っていない」とは限りません。'))
       .addToggle((t) => t.setValue(this.plugin.settings.showRefBadge).onChange(async (v) => {
         this.plugin.settings.showRefBadge = v; await this.plugin.saveSettings();
       }));
     new Setting(containerEl)
-      .setName('WebP変換の品質')
-      .setDesc('0.1〜1.0。高いほど綺麗で大きい。既定 0.8。')
+      .setName(tr('WebP変換の品質'))
+      .setDesc(tr('0.1〜1.0。高いほど綺麗で大きい。既定 0.8。'))
       .addSlider((s) => s.setLimits(0.1, 1, 0.05).setValue(Number(this.plugin.settings.webpQuality) || 0.8).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.webpQuality = v; await this.plugin.saveSettings(); }));
     }
