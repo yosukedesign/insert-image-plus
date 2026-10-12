@@ -1,7 +1,7 @@
 {
   "id": "insert-image-plus",
   "name": "Insert Image Plus",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "minAppVersion": "1.8.7",
   "description": "Insert images and Excalidraw drawings into notes, Excalidraw and Mappy from a grid grouped by filename prefix (icon, logo, ...). A manager view shows references and lets you rename, move, convert to WebP, or delete one file at a time.",
   "author": "Yosuke Tanji",
