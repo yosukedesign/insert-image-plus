@@ -56,6 +56,24 @@
   border-color: var(--interactive-accent);
 }
 
+.yosuke-ii-frame {
+  position: relative;
+  width: 100%;
+}
+.yosuke-ii-ext {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.58em;
+  letter-spacing: 0.04em;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
 .yosuke-ii-thumb {
   width: 100%;
   aspect-ratio: 1 / 1;

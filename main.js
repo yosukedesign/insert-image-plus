@@ -32,6 +32,15 @@ const EN = {
   'すべて': 'All',
   '画像': 'Images',
   '挿入：{name}': 'Inserted: {name}',
+  '図が重いため Mappy には入れません（埋め込み画像を含めて {size} ／上限 {max}）。': 'This drawing is too heavy for Mappy ({size} including embedded images / limit {max}).',
+  'Excalidraw の図を SVG にできませんでした。コンソールを確認してください。': 'Could not turn the Excalidraw drawing into SVG. Check the console.',
+  'Mappy：選んだノードの中に画像を入れる': 'Mappy: Insert image inside the selected node',
+  'Mappy でノードを 1 つ選んでから使ってください。': 'Select a node in Mappy first.',
+  'Mappy で使う': 'Use in Mappy',
+  'Mappy（マインドマップ）の画面でも画像を挿入できるようにします。選んだノードの編集を開いて ![[…]] を入れます（確定は Enter）。': 'Lets you insert images in Mappy (mind map). Opens the selected node for editing and adds ![[…]] (press Enter to confirm).',
+  '仮の題名を消して入れる': 'Replace placeholder titles',
+  '「画像を挿入する」で、ノードの題名が Mappy の仮の題名（トピック／メイントピック／サブトピック）のままなら、題名を消して画像だけのノードにします。「選んだノードの中に画像を入れる」では題名を残します。': 'With "Insert image", if the node still has a Mappy placeholder title (Topic / Main topic / Subtopic), replace it so the node shows only the image. "Insert image inside the selected node" keeps the title.',
+  '挿入：{name}（Enter で確定）': 'Inserted: {name} (press Enter to confirm)',
   'Excalidrawプラグインが見つかりません。': 'Excalidraw plugin not found.',
   '前の挿入が終わるまで待ってください。': 'Please wait for the previous insert to finish.',
   'Excalidrawに配置：{name}': 'Placed on Excalidraw: {name}',
@@ -166,34 +175,17 @@ const EN = {
   '一般': 'General',
   '挿入': 'Insert',
   '管理': 'Manage',
-  '接頭辞の出し方': 'How prefixes are listed',
-  '自動＝ファイル名の「接頭辞 - 内容」から集計。指定のみ＝下のリストにある接頭辞だけ。OFF＝カテゴリを出さない。': 'Auto = collected from "prefix - name" file names. Listed only = only the prefixes in the list below. Off = no categories.',
-  '自動（全部）': 'Auto (all)',
-  '指定の接頭辞のみ': 'Listed prefixes only',
-  '指定する接頭辞': 'Listed prefixes',
-  '1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致したものだけがカテゴリになります。': 'One per line (press Enter for a new line). Only prefixes matching the part before " - " in the file name become categories.',
   '対象にする画像': 'Image types',
   'OFF にした拡張子は一覧にも、ドラッグ＆ドロップの受付にも出ません。': 'Extensions turned off are excluded from the list and from drag and drop.',
   '対象にする Excalidraw': 'Excalidraw drawings',
   'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です（このVaultでは有効になっています）。': 'Handling Excalidraw drawings requires the community plugin "Excalidraw" (enabled in this vault).',
   'Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。': 'Handling Excalidraw drawings requires the community plugin "Excalidraw". It was not found in this vault, so thumbnails and placing on the canvas will not work.',
-  'Excalidraw を候補に入れる': 'Include Excalidraw drawings',
-  '埋め込むと図がそのまま描画される。': 'Embedded drawings render as they are.',
-  '接頭辞が付いた図だけ候補にする': 'Only drawings with a prefix',
-  'ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。': 'On = only drawings starting with a listed prefix (e.g. "illustration - …") are included, so work-in-progress and memo drawings stay out. Off = every file detected as Excalidraw is included.',
-  '候補にする図の接頭辞': 'Drawing prefixes',
   '1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。': 'One per line (press Enter for a new line). Only drawings whose part before " - " matches are included. Case-insensitive.',
-  'Excalidraw の判定': 'Excalidraw detection',
-  '名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。': 'Name only = files named .excalidraw / .excalidraw.md. Name + frontmatter = also notes with excalidraw-plugin in their frontmatter (finds drawings that lost .excalidraw when renamed).',
-  '名前＋frontmatter': 'Name + frontmatter',
-  '名前だけ': 'Name only',
-  'Excalidraw のサムネを表示': 'Show Excalidraw thumbnails',
   '一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。': 'Shows the drawing on its card. Drawings over 5MB including embedded images show "Over 5MB" instead of a thumbnail to keep things fast; they stay in the list.',
   'スコープ（任意）': 'Scope (optional)',
   '空＝Vault全体（既定）。ここに入れると、そのフォルダ配下だけが対象になります。': 'Empty = whole vault (default). Add folders to limit to those folders only.',
   '例：02_Configs/Extra': 'e.g. attachments/images',
   '＋ 絞り込むフォルダを追加': '+ Add folder',
-  '挿入の仕方': 'Insertion',
   '一覧の横並び数（デスクトップ）': 'Columns (desktop)',
   '挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。': 'Files per row in the picker. Fewer means larger thumbnails. Default 5.',
   '一覧の横並び数（スマホ）': 'Columns (mobile)',
@@ -205,14 +197,12 @@ const EN = {
   '既定の幅（px）': 'Default width (px)',
   '入れると ![[name|200]] のように幅つきで挿入。空なら幅なし。': 'If set, inserts with a width like ![[name|200]]. Empty = no width.',
   '例：200': 'e.g. 200',
-  'Excalidraw に置くときの大きさ（接頭辞ごと）': 'Size on Excalidraw (per prefix)',
   'キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。': 'Longest side (px) when placing on the canvas. One "prefix: number" per line, e.g. icon: 180. Prefixes not listed use the default below.',
   '上に無い接頭辞の大きさ（px）': 'Size for other prefixes (px)',
   '0（既定）＝Excalidraw に任せる（長辺 500px まで縮小）。': '0 (default) = let Excalidraw decide (shrinks to 500px on the longest side).',
   '0＝Excalidraw に任せる': '0 = let Excalidraw decide',
   '「最近使った」の保持数': 'Number of recent files to keep',
-  '挿入ピッカーの接頭辞': 'Picker prefixes',
-  '「画像を挿入する」のカテゴリ一覧に効きます。': 'Applies to the category list in "Insert image".',
+  'Mappy の画面で「画像を挿入する」を開いたときのカテゴリ一覧に効きます。': 'Applies to the category list when you open "Insert image" in Mappy.',
   '管理画面の接頭辞': 'Manager prefixes',
   '「画像を管理する」の上部チップに効きます。': 'Applies to the chips at the top of "Manage images".',
   'カードと変換': 'Cards and conversion',
@@ -220,6 +210,23 @@ const EN = {
   'Markdown内のリンク・埋め込みから検出できた参照の数。0でも「使っていない」とは限りません。': 'Number of references detected from Markdown links and embeds. 0 does not necessarily mean unused.',
   'WebP変換の品質': 'WebP quality',
   '0.1〜1.0。高いほど綺麗で大きい。既定 0.8。': '0.1 to 1.0. Higher is better quality and larger. Default 0.8.',
+  '一覧に出す図': 'Drawings to list',
+  '接頭辞が付いた図だけ＝下の欄の接頭辞（例：illustration - ○○）で始まる図だけ出します。作業中の図やメモの図が一覧に混ざりません。図は名前（.excalidraw）か frontmatter の excalidraw-plugin で見つけます。': 'Prefixed drawings only = list only drawings whose name starts with a prefix below (e.g. illustration - ...). Work-in-progress drawings and notes stay out of the list. Drawings are found by name (.excalidraw) or by excalidraw-plugin in the frontmatter.',
+  '出さない': 'None',
+  '接頭辞が付いた図だけ': 'Prefixed drawings only',
+  '全部': 'All',
+  '図の接頭辞': 'Drawing prefixes',
+  '図と同じ名前の SVG は出さない': 'Hide SVGs with the same name as a drawing',
+  'Excalidraw の図の隣にある同じ名前の SVG（自動書き出しや Mappy への挿入で作られるもの）を、挿入ピッカーに出しません。図の方だけが並びます。管理画面には出ます。': 'In the insert picker, skip the SVG next to an Excalidraw drawing with the same name (made by auto-export or by inserting into Mappy). Only the drawing is listed. The manager still shows it.',
+  '図のサムネを表示': 'Show drawing thumbnails',
+  'カテゴリにする接頭辞': 'Category prefixes',
+  '1行に1つ書きます（Enterで改行）。書いた接頭辞だけがカテゴリになります。空欄なら、ファイル名の「接頭辞 - 内容」から全部出します。': 'One per line (press Enter for a new line). Only these prefixes become categories. Leave empty to show every prefix found in "prefix - name" file names.',
+  '空欄＝全部': 'Empty = all',
+  '共通': 'Common',
+  '通常（ノート）': 'Notes',
+  'ノートで「画像を挿入する」を開いたときのカテゴリ一覧に効きます。': 'Applies to the category list when you open "Insert image" in a note.',
+  'Excalidraw のキャンバスで「画像を挿入する」を開いたときのカテゴリ一覧に効きます。': 'Applies to the category list when you open "Insert image" on an Excalidraw canvas.',
+  '置くときの大きさ（接頭辞ごと）': 'Placement size per prefix',
 };
 function tr(ja, vars) {
   const lang = typeof getLanguage === 'function' ? getLanguage() : 'en';
@@ -233,6 +240,11 @@ const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp'];
 // WebP に変換してよいラスタ形式（gif はアニメが失われる・svg はベクター・webp は済み → 対象外）
 const WEBP_SOURCE_EXTS = ['png', 'jpg', 'jpeg', 'bmp', 'avif'];
 const PREFIX_SEP = ' - '; // 「接頭辞 - 内容.png」の区切り
+// Mappy（Hiroya Iizuka 作のマインドマッププラグイン）の画面の種類と、ノードの文字を直す欄
+const MAPPY_VIEW_TYPE = 'mappy-map';
+const MAPPY_INPUT_CLASS = 'mappy-inline-input';
+// Mappy が新しいノードに入れる仮の題名（日本語・英語）
+const MAPPY_DEFAULT_TITLES = ['トピック', 'メイントピック', 'サブトピック', 'Topic', 'Main topic', 'Subtopic'];
 const MANAGER_VIEW_TYPE = 'yosuke-insert-image-manager';
 // Excalidraw サムネを描く上限（図のファイル＋埋め込み画像の合計・バイト）。超える図は 📐 のまま（重い図で待たせない・設定には出さない）
 const EXCALIDRAW_THUMB_MAX_BYTES = 5 * 1024 * 1024;
@@ -245,7 +257,7 @@ const DEFAULT_SETTINGS = {
   includeExcalidraw: true,      // Excalidraw の図
   excalidrawPrefixOnly: true,   // Excalidraw は下の接頭辞に一致する図だけ出す（作業場の図を一覧に流し込まない）
   excalidrawPrefixes: ['icon', 'illustration', 'logo', 'stick', 'slide'],
-  excalidrawDetect: 'frontmatter', // 'name' = .excalidraw / .excalidraw.md の名前だけ / 'frontmatter' = 加えて frontmatter の excalidraw-plugin も見る
+  excalidrawHideSvg: true,      // 挿入ピッカーでは、図の隣の同名 SVG（○○.svg／○○.excalidraw.svg）を出さない（図の方を出す）
   insertFormat: 'transclusion', // 'transclusion' = ![[..]] / 'wikilink' = [[..]]
   defaultWidth: '',             // 例 "200" → ![[name|200]]（空なら幅なし）
   excalidrawInsertSize: 0,      // Excalidraw キャンバスに置くときの長辺（px）・接頭辞に一致しないときの既定。0＝Excalidraw に任せる（長辺 500px まで縮小）
@@ -257,12 +269,16 @@ const DEFAULT_SETTINGS = {
   pickerColumnsMobile: 3,       // 同・スマホ（Platform.isMobile のとき）
   excalidrawThumbnails: true,   // Excalidrawをサムネ生成（5MB超の図は描かないので既定ON）
   // ── 管理画面 ──
-  prefixMode: 'auto',           // 管理画面：'auto' = ファイル名から自動集計 / 'whitelist' = 指定の接頭辞のみ / 'off' = カテゴリ無し
-  prefixWhitelist: [],          // 管理画面：prefixMode === 'whitelist' のときに出す接頭辞
-  insertPrefixMode: 'auto',     // 挿入ピッカー：同上（管理画面とは別に持つ）
-  insertPrefixWhitelist: [],    // 挿入ピッカー：同上
+  // カテゴリにする接頭辞（空＝ファイル名から全部）。挿入先ごと・管理画面で別々に持つ
+  notePrefixes: [],             // ノートで挿入するとき
+  canvasPrefixes: [],           // Excalidraw のキャンバスで挿入するとき
+  mappyPrefixes: [],            // Mappy で挿入するとき
+  managerPrefixes: [],          // 管理画面の上部チップ
   showRefBadge: true,           // グリッドのカードに参照数バッジを出す
   webpQuality: 0.8,             // WebP変換の品質 0.1〜1.0
+  // ── Mappy（Hiroya Iizuka 作のマインドマップ）──
+  mappyEnabled: true,           // Mappy の画面でも挿入できるようにする
+  mappyReplaceDefaultTitle: true, // ノードの題名が Mappy の仮の題名（トピック／メイントピック／サブトピック）なら、消して画像に置き換える
 };
 
 // fileKind が設定と metadataCache を引くためのプラグイン参照（onload で入る）
@@ -273,8 +289,8 @@ function fileKind(file) {
   const ext = file.extension.toLowerCase();
   if (ext === 'excalidraw' || file.name.toLowerCase().endsWith('.excalidraw.md')) return 'excalidraw';
   if (IMAGE_EXTS.includes(ext)) return 'image';
-  // 名前に .excalidraw が無い図（リネーム済み等）は frontmatter の excalidraw-plugin で拾う（設定で切替）
-  if (ext === 'md' && pluginRef && pluginRef.settings.excalidrawDetect === 'frontmatter') {
+  // 名前に .excalidraw が無い図（リネーム済み等）は frontmatter の excalidraw-plugin で拾う
+  if (ext === 'md' && pluginRef) {
     const fm = pluginRef.app.metadataCache.getFileCache(file)?.frontmatter;
     if (fm && fm['excalidraw-plugin']) return 'excalidraw';
   }
@@ -306,6 +322,13 @@ function splitPrefix(basename) {
   const idx = basename.indexOf(PREFIX_SEP);
   if (idx > 0) return { prefix: basename.slice(0, idx).trim(), body: basename.slice(idx + PREFIX_SEP.length) };
   return { prefix: null, body: basename };
+}
+
+// 絞り込み：空白（全角も）で区切った語がすべて名前に含まれるか（AND）。頭が共通の長い名前でも後ろの語で絞れる
+function matchesQuery(name, q) {
+  const words = q.toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+  const n = name.toLowerCase();
+  return words.every((w) => n.includes(w));
 }
 
 function humanSize(bytes) {
@@ -349,6 +372,49 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     this.registerEvent(this.app.metadataCache.on('resolved', () => { this.linksReady = true; this.linksDirty = false; }));
     this.webpSupported = null; // null=未判定 / true / false
     this.detectWebpSupport();
+
+    // Mappy（マインドマップ）でノードの文字を直している欄を覚えておく。
+    // パレットやリボンを押した時点で欄からフォーカスが外れるため、外れる直前のカーソル位置を取っておく
+    this.lastMappyInput = null;
+    const rememberMappyInput = (e) => {
+      const t = e.target;
+      if (t instanceof HTMLTextAreaElement && t.classList.contains(MAPPY_INPUT_CLASS)) {
+        this.lastMappyInput = { input: t, start: t.selectionStart, end: t.selectionEnd };
+      }
+    };
+    this.registerDomEvent(document, 'focusin', rememberMappyInput, true);
+    this.registerDomEvent(document, 'focusout', rememberMappyInput, true);
+
+    // Mappy の上ではキーを Mappy が先に受け取り、Obsidian のホットキーが届かない。
+    // 「画像を挿入する」に割り当てたキーだけ、Mappy の画面にいる時に先回りして拾う
+    this.registerDomEvent(window, 'keydown', (e) => {
+      const view = this.app.workspace.getActiveViewOfType(ItemView);
+      if (!this.settings.mappyEnabled || !view || view.getViewType() !== MAPPY_VIEW_TYPE) return;
+      const forNode = this.matchesHotkey(e, 'insert-image-into-mappy-node');
+      if (!forNode && !this.matchesHotkey(e, 'insert-image')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (forNode) { this.startMappyNodeInsert(); return; }
+      const el = document.activeElement;
+      if (el instanceof HTMLTextAreaElement && el.classList.contains(MAPPY_INPUT_CLASS)) {
+        this.lastMappyInput = { input: el, start: el.selectionStart, end: el.selectionEnd };
+      }
+      const target = this.getInsertTarget();
+      if (target) this.startInsert(target);
+    }, true);
+
+    // Mappy 専用：選んだノードの中（題名のすぐ下）に画像を入れる
+    this.addCommand({
+      id: 'insert-image-into-mappy-node',
+      name: tr('Mappy：選んだノードの中に画像を入れる'),
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(ItemView);
+        const ok = this.settings.mappyEnabled && !!view && view.getViewType() === MAPPY_VIEW_TYPE;
+        if (checking) return ok;
+        if (ok) this.startMappyNodeInsert();
+        return true;
+      },
+    });
 
     // mdエディタ／Excalidrawキャンバスの両方で有効。挿入先が無い場所ではパレットに出ない
     this.addCommand({
@@ -475,12 +541,17 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     throw new Error('EA_NO_GETAPI');
   }
 
-  // いま挿入すべき先を判定：Excalidrawキャンバス優先、次にmdエディタ
+  // いま挿入すべき先を判定：Excalidrawキャンバス優先、次にMappy、次にmdエディタ
   getInsertTarget() {
     const active = this.app.workspace.getActiveViewOfType(ItemView);
     const vt = active && active.getViewType && active.getViewType();
     if (vt === 'excalidraw' && this.getEA()) {
       return { mode: 'excalidraw', view: active };
+    }
+    if (vt === MAPPY_VIEW_TYPE && this.settings.mappyEnabled) {
+      const last = this.lastMappyInput;
+      const inView = last && active.containerEl.contains(last.input) ? last : null;
+      return { mode: 'mappy', view: active, last: inView, sourcePath: active.file ? active.file.path : '' };
     }
     const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (mdView && mdView.editor) {
@@ -513,6 +584,18 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     });
   }
 
+  // 挿入ピッカー用：Excalidraw の図の隣にある同名 SVG を外す（図が候補にあるときだけ。図の方を残す）
+  // 図「a.md」→「a.svg」、図「a.excalidraw.md」→「a.excalidraw.svg」（Excalidraw の自動書き出し・Mappy 挿入と同じ名前の付け方）
+  withoutDrawingSvgs(files) {
+    if (!this.settings.excalidrawHideSvg) return files;
+    const drawingSvgs = new Set();
+    for (const f of files) {
+      if (fileKind(f) === 'excalidraw' && /\.md$/i.test(f.path)) drawingSvgs.add(f.path.replace(/\.md$/i, '') + '.svg');
+    }
+    if (drawingSvgs.size === 0) return files;
+    return files.filter((f) => !drawingSvgs.has(f.path));
+  }
+
   // 接頭辞（' - ' の前）を集計 → [[prefix, count], …] 多い順
   detectPrefixes(files) {
     const counts = new Map();
@@ -525,16 +608,12 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
 
   // 設定「接頭辞の出し方」を通した接頭辞一覧（挿入ピッカー・管理画面で共用）
   visiblePrefixes(files, scope = 'manager') {
-    const s = this.settings;
-    const mode = (scope === 'insert' ? s.insertPrefixMode : s.prefixMode) || 'auto';
-    const list = scope === 'insert' ? s.insertPrefixWhitelist : s.prefixWhitelist;
-    if (mode === 'off') return [];
+    // scope＝挿入先（'editor' / 'excalidraw' / 'mappy'）か 'manager'。欄が空なら、ファイル名から集計した接頭辞を全部出す
+    const key = { editor: 'notePrefixes', excalidraw: 'canvasPrefixes', mappy: 'mappyPrefixes' }[scope] || 'managerPrefixes';
+    const allow = new Set((this.settings[key] || []).map((p) => p.trim()).filter(Boolean));
     const detected = this.detectPrefixes(files);
-    if (mode === 'whitelist') {
-      const allow = new Set((list || []).map((p) => p.trim()).filter(Boolean));
-      return detected.filter(([p]) => allow.has(p));
-    }
-    return detected;
+    if (allow.size === 0) return detected;
+    return detected.filter(([p]) => allow.has(p));
   }
 
   // 参照情報が使える状態か：解析完了済み かつ 更新中でない（未準備・更新中は削除を止める）
@@ -634,14 +713,14 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
 
   // ── 挿入ピッカー ─────────────────────────────────────
   startInsert(target) {
-    const files = this.getSourceFiles();
+    const files = this.withoutDrawingSvgs(this.getSourceFiles());
     if (files.length === 0) {
       new Notice(tr('Insert Image Plus: 対象ファイルが見つかりません。設定の種別トグル／フォルダを確認してください。'));
       return;
     }
 
     // Step 1：カテゴリ（＝フィルタ軸）を選ぶ（接頭辞は設定「接頭辞の出し方」に従う）
-    const prefixes = this.visiblePrefixes(files, 'insert');
+    const prefixes = this.visiblePrefixes(files, target.mode);
     const categories = [];
     if ((this.settings.recent || []).length > 0) {
       categories.push({ id: '__recent__', label: tr('最近使った'), count: this.settings.recent.length });
@@ -718,9 +797,134 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
   insert(target, file) {
     if (target.mode === 'excalidraw') {
       this.insertToExcalidraw(target.view, file);
+    } else if (target.mode === 'mappy') {
+      this.insertToMappy(target, file);
     } else {
       this.insertToEditor(target.editor, file, target.sourcePath);
     }
+  }
+
+  // Mappy：ノードの文字に ![[…]] を差し込む（手で ![[ と打つのと同じ）。
+  //  編集中 … そのカーソル位置へ
+  //  選んでいるだけ … Mappy の F2（文字を直す）で編集を開き、末尾へ。確定は本人が Enter
+  //  どちらでもない … クリップボードへ
+  async insertToMappy(target, picked) {
+    // Mappy がノードに絵として出せるのは画像ファイルだけ。Excalidraw の図は隣の SVG に差し替える
+    const file = fileKind(picked) === 'excalidraw' ? await this.prepareMappySvg(picked) : picked;
+    if (!file) return;
+    const text = this.linkText(file, target.sourcePath);
+    const last = target.last;
+
+    // ノードの文字を編集中 … そのカーソル位置へ
+    // ノードを選んでいるだけ … Mappy の F2（文字を直す）で編集を開き、末尾へ。確定は本人が Enter
+    let input = null, start = null, end = null;
+    if (last && last.input.isConnected) {
+      ({ input, start, end } = last);
+    } else {
+      input = await this.openMappyEditor(target.view);
+    }
+    if (input) {
+      // 仮の題名のままなら、消して画像だけのノードにする（設定で切り替え）。「中に入れる」は題名を残す
+      if (!target.newline && this.settings.mappyReplaceDefaultTitle && MAPPY_DEFAULT_TITLES.includes(input.value.trim())) {
+        this.typeIntoMappyInput(input, text, 0, input.value.length);
+        this.pushRecent(picked);
+        new Notice(tr('挿入：{name}（Enter で確定）', { name: file.name }));
+        return;
+      }
+      // 題名が空のノードは改行を入れない（画像だけのノードになる）
+      if (target.newline && input.value.trim() !== '') this.typeIntoMappyInput(input, '\n\n' + text, input.value.length, input.value.length);
+      else this.typeIntoMappyInput(input, text, start, end);
+      this.pushRecent(picked);
+      new Notice(tr('挿入：{name}（Enter で確定）', { name: file.name }));
+      return;
+    }
+    new Notice(tr('Mappy でノードを 1 つ選んでから使ってください。'));
+  }
+
+  // Mappy で選んでいるノードの編集を開き、開いた欄を返す（選んでいなければ null）
+  async openMappyEditor(view) {
+    const root = view && view.containerEl;
+    if (!root || !root.querySelector('.mappy-node.is-selected')) return null;
+    const canvas = root.querySelector('.mappy-canvas');
+    if (!canvas) return null;
+    canvas.focus();
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+    for (let i = 0; i < 20; i++) {
+      const input = root.querySelector('textarea.' + MAPPY_INPUT_CLASS);
+      if (input) return input;
+      await new Promise((r) => window.setTimeout(r, 50));
+    }
+    return null;
+  }
+
+  // 「中に入れる」：⌘I と同じく編集を開き、Shift+Enter 2 回分の改行（空行）のあとに ![[…]] を入れる（題名の下の段に入る）
+  startMappyNodeInsert() {
+    const target = this.getInsertTarget();
+    if (!target || target.mode !== 'mappy') return;
+    target.newline = true;
+    this.startInsert(target);
+  }
+
+  typeIntoMappyInput(input, text, start = null, end = null) {
+    const at = input.value.length;
+    const needsSpace = start == null && at > 0 && !/\s$/.test(input.value);
+    input.focus();
+    input.setRangeText((needsSpace ? ' ' : '') + text, start ?? at, end ?? at, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // Excalidraw の図を Mappy 用に SVG にする。その図だけ自動書き出し（excalidraw-autoexport）を足し、
+  // 隣の「○○.excalidraw.svg」を返す。まだ無ければ今の図から 1 枚作る（以降は Excalidraw が保存のたびに更新する）
+  async prepareMappySvg(drawing) {
+    // 重い図は入れない（サムネと同じ物差し＝図＋埋め込み画像の重さ・5MB）。書き出す前に判断し、図には何も足さない
+    const weight = this.excalidrawWeight(drawing);
+    if (weight > EXCALIDRAW_THUMB_MAX_BYTES) {
+      new Notice(tr('図が重いため Mappy には入れません（埋め込み画像を含めて {size} ／上限 {max}）。', {
+        size: humanSize(weight), max: humanSize(EXCALIDRAW_THUMB_MAX_BYTES),
+      }));
+      return null;
+    }
+    try {
+      const svgPath = normalizePath(drawing.path.replace(/\.md$/i, '') + '.svg');
+      const existing = this.app.vault.getAbstractFileByPath(svgPath);
+      let svgText = null;
+      if (!(existing instanceof TFile)) {
+        const svg = await this.thumbCreateSVG(drawing.path);
+        if (!svg) throw new Error('createSVG returned nothing');
+        svgText = svg.outerHTML;
+      }
+      await this.app.fileManager.processFrontMatter(drawing, (fm) => {
+        const v = String(fm['excalidraw-autoexport'] ?? '').toLowerCase();
+        if (v === 'png') fm['excalidraw-autoexport'] = 'both';
+        else if (v !== 'svg' && v !== 'both') fm['excalidraw-autoexport'] = 'svg';
+      });
+      if (existing instanceof TFile) return existing;
+      return await this.app.vault.create(svgPath, svgText);
+    } catch (e) {
+      console.error('Insert Image Plus: Mappy SVG', e);
+      new Notice(tr('Excalidraw の図を SVG にできませんでした。コンソールを確認してください。'));
+      return null;
+    }
+  }
+
+  // 押されたキーが、そのコマンドのホットキー（設定 → ホットキー で割り当てたもの）か
+  matchesHotkey(e, commandId) {
+    const hm = this.app.hotkeyManager;
+    const id = `${this.manifest.id}:${commandId}`;
+    const keys = (hm && hm.customKeys && hm.customKeys[id])
+      || (hm && typeof hm.getDefaultHotkeys === 'function' && hm.getDefaultHotkeys(id))
+      || [];
+    return keys.some((hk) => {
+      const mods = hk.modifiers || [];
+      const want = {
+        meta: mods.includes('Meta') || (Platform.isMacOS && mods.includes('Mod')),
+        ctrl: mods.includes('Ctrl') || (!Platform.isMacOS && mods.includes('Mod')),
+        shift: mods.includes('Shift'),
+        alt: mods.includes('Alt'),
+      };
+      return want.meta === e.metaKey && want.ctrl === e.ctrlKey && want.shift === e.shiftKey && want.alt === e.altKey
+        && String(hk.key || '').toUpperCase() === String(e.key || '').toUpperCase();
+    });
   }
 
   // mdエディタ：![[…]] をテキスト挿入
@@ -1040,6 +1244,18 @@ module.exports = class YosukeInsertImagePlugin extends Plugin {
     delete this.settings.includeImages;
     delete this.settings.includeMd;
     delete this.settings.webpDeleteOriginal; // v0.3.0：WebP変換後の元画像は常に残す（設定を廃止）
+    // 接頭辞の「出し方（自動／指定のみ／OFF）＋指定リスト」→ 欄 1 つ（空＝全部）。指定のみ だったものはリストを引き継ぐ
+    const fromOld = (mode, list) => (mode === 'whitelist' ? [...(list || [])] : []);
+    if (!Array.isArray(data.notePrefixes)) {
+      const ins = fromOld(data.insertPrefixMode, data.insertPrefixWhitelist);
+      this.settings.notePrefixes = [...ins];
+      this.settings.canvasPrefixes = [...ins];
+      const ownMappy = data.mappyPrefixMode && data.mappyPrefixMode !== 'same';
+      this.settings.mappyPrefixes = ownMappy ? fromOld(data.mappyPrefixMode, data.mappyPrefixWhitelist) : [...ins];
+    }
+    if (!Array.isArray(data.managerPrefixes)) this.settings.managerPrefixes = fromOld(data.prefixMode, data.prefixWhitelist);
+    for (const k of ['insertPrefixMode', 'insertPrefixWhitelist', 'mappyPrefixMode', 'mappyPrefixWhitelist', 'prefixMode', 'prefixWhitelist']) delete this.settings[k];
+    delete this.settings.excalidrawDetect; // 図は常に「名前＋frontmatter」で見つける（設定を廃止）
   }
 
   async saveSettings() {
@@ -1142,7 +1358,7 @@ class ImageGridModal extends Modal {
     }
 
     this.filtered = q
-      ? this.allFiles.filter((f) => f.basename.toLowerCase().includes(q))
+      ? this.allFiles.filter((f) => matchesQuery(f.basename, q))
       : this.allFiles.slice();
     this.countEl.setText(tr('{n} 件', { n: this.filtered.length }));
     this.renderMore();
@@ -1169,8 +1385,11 @@ class ImageGridModal extends Modal {
     cell.setAttr('title', file.name);
     cell.addEventListener('click', () => this.pick(file));
 
-    const thumb = cell.createEl('div', { cls: 'yosuke-ii-thumb' });
+    const frame = cell.createEl('div', { cls: 'yosuke-ii-frame' });
+    const thumb = frame.createEl('div', { cls: 'yosuke-ii-thumb' });
     this.plugin.renderThumb(thumb, file, this.io);
+    // 右上：種別（同じ名前の図と SVG が並んでも見分けられるように。管理画面の札と同じ表記）
+    frame.createEl('div', { cls: 'yosuke-ii-ext', text: kind === 'excalidraw' ? 'EXCALIDRAW' : file.extension.toUpperCase() });
 
     // 名前（接頭辞は落として内容だけ表示）
     let display = file.basename;
@@ -1427,26 +1646,23 @@ class ImageManagerView extends ItemView {
     // 2段目：接頭辞チップ（＝この画面の主役）
     const files = this.filesInFolder();
     const prefixes = this.prefixOptions(files);
-    const mode = this.plugin.settings.prefixMode || 'auto';
-    if (mode !== 'off') {
-      const row2 = top.createDiv({ cls: 'yosuke-im-row yosuke-im-chips' });
-      const chip = (label, value, count) => {
-        const b = row2.createEl('button', { cls: 'yosuke-im-chip' });
-        b.createSpan({ text: label });
-        if (count !== undefined) b.createSpan({ cls: 'yosuke-im-chip-n', text: String(count) });
-        if (this.prefix === value) b.addClass('is-active');
-        b.addEventListener('click', () => { this.prefix = value; this.renderTop(); this.applyFilter(); });
-      };
-      chip(tr('すべて'), null, files.length);
-      for (const [p, n] of prefixes) chip(p, p, n);
-      const none = files.filter((f) => !splitPrefix(f.basename).prefix).length;
-      if (none > 0 && prefixes.length > 0) chip(tr('接頭辞なし'), '__none__', none);
-      if (prefixes.length === 0) {
-        row2.createSpan({
-          cls: 'yosuke-im-muted',
-          text: mode === 'whitelist' ? tr('指定の接頭辞に一致するファイルがありません（設定で追加）') : tr('「接頭辞 - 内容」の形のファイルがありません'),
-        });
-      }
+    const row2 = top.createDiv({ cls: 'yosuke-im-row yosuke-im-chips' });
+    const chip = (label, value, count) => {
+      const b = row2.createEl('button', { cls: 'yosuke-im-chip' });
+      b.createSpan({ text: label });
+      if (count !== undefined) b.createSpan({ cls: 'yosuke-im-chip-n', text: String(count) });
+      if (this.prefix === value) b.addClass('is-active');
+      b.addEventListener('click', () => { this.prefix = value; this.renderTop(); this.applyFilter(); });
+    };
+    chip(tr('すべて'), null, files.length);
+    for (const [p, n] of prefixes) chip(p, p, n);
+    const none = files.filter((f) => !splitPrefix(f.basename).prefix).length;
+    if (none > 0 && prefixes.length > 0) chip(tr('接頭辞なし'), '__none__', none);
+    if (prefixes.length === 0) {
+      row2.createSpan({
+        cls: 'yosuke-im-muted',
+        text: (this.plugin.settings.managerPrefixes || []).length > 0 ? tr('指定の接頭辞に一致するファイルがありません（設定で追加）') : tr('「接頭辞 - 内容」の形のファイルがありません'),
+      });
     }
   }
 
@@ -1468,7 +1684,7 @@ class ImageManagerView extends ItemView {
     if (this.prefix === '__none__') files = files.filter((f) => !splitPrefix(f.basename).prefix);
     else if (this.prefix) files = files.filter((f) => splitPrefix(f.basename).prefix === this.prefix);
     const q = this.query.toLowerCase().trim();
-    if (q) files = files.filter((f) => f.basename.toLowerCase().includes(q));
+    if (q) files = files.filter((f) => matchesQuery(f.basename, q));
     this.filtered = this.sortFiles(files);
     this.countEl.setText(tr('{n} 件', { n: files.length }));
     this.rendered = 0;
@@ -2002,34 +2218,20 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     }
     const containerEl = root.createDiv({ cls: 'yosuke-ii-pane' });
 
-    // 接頭辞（カテゴリ）：挿入ピッカーと管理画面で別々に持つ
-    const prefixSection = (heading, modeKey, listKey, note) => {
-      new Setting(containerEl).setName(heading).setHeading();
+    // カテゴリにする接頭辞（空欄＝全部）。挿入先ごと・管理画面で別々に持つ
+    const prefixField = (key, desc) => {
       new Setting(containerEl)
-        .setName(tr('接頭辞の出し方'))
-        .setDesc(`${note} ${tr('自動＝ファイル名の「接頭辞 - 内容」から集計。指定のみ＝下のリストにある接頭辞だけ。OFF＝カテゴリを出さない。')}`)
-        .addDropdown((d) => {
-          d.addOption('auto', tr('自動（全部）'));
-          d.addOption('whitelist', tr('指定の接頭辞のみ'));
-          d.addOption('off', 'OFF');
-          d.setValue(this.plugin.settings[modeKey] || 'auto').onChange(async (v) => {
-            this.plugin.settings[modeKey] = v; await this.plugin.saveSettings(); this.display();
+        .setName(tr('カテゴリにする接頭辞'))
+        .setDesc(`${desc} ${tr('1行に1つ書きます（Enterで改行）。書いた接頭辞だけがカテゴリになります。空欄なら、ファイル名の「接頭辞 - 内容」から全部出します。')}`)
+        .addTextArea((t) => {
+          t.setValue((this.plugin.settings[key] || []).join('\n'));
+          t.setPlaceholder(tr('空欄＝全部'));
+          t.inputEl.rows = 4;
+          t.onChange(async (v) => {
+            this.plugin.settings[key] = v.split(/[\n\/,、／]+/).map((x) => x.trim()).filter(Boolean);
+            await this.plugin.saveSettings();
           });
         });
-      if ((this.plugin.settings[modeKey] || 'auto') === 'whitelist') {
-        new Setting(containerEl)
-          .setName(tr('指定する接頭辞'))
-          .setDesc(tr('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致したものだけがカテゴリになります。'))
-          .addTextArea((t) => {
-            t.setValue((this.plugin.settings[listKey] || []).join('\n'));
-            t.setPlaceholder('icon\nlogo\nstick');
-            t.inputEl.rows = 5;
-            t.onChange(async (v) => {
-              this.plugin.settings[listKey] = v.split(/[\n\/,、／]+/).map((x) => x.trim()).filter(Boolean);
-              await this.plugin.saveSettings();
-            });
-          });
-      }
     };
 
     if (tab === 'guide') this.renderGuide(containerEl);
@@ -2060,21 +2262,24 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
         : tr('Excalidraw の図を扱うには、コミュニティプラグイン「Excalidraw」が必要です。このVaultでは見つからないため、図のサムネ表示とキャンバスへの配置は動きません。'),
       cls: 'setting-item-description' + (hasEA ? '' : ' yosuke-ii-warn'),
     });
+    // 一覧に出す図：出さない／接頭辞が付いた図だけ／全部（中身は includeExcalidraw＋excalidrawPrefixOnly の 2 つ）
+    const exShow = !this.plugin.settings.includeExcalidraw ? 'off' : (this.plugin.settings.excalidrawPrefixOnly !== false ? 'prefix' : 'all');
     new Setting(containerEl)
-      .setName(tr('Excalidraw を候補に入れる'))
-      .setDesc(tr('埋め込むと図がそのまま描画される。'))
-      .addToggle((t) => t.setValue(this.plugin.settings.includeExcalidraw).onChange(async (v) => {
-        this.plugin.settings.includeExcalidraw = v; await this.plugin.saveSettings();
-      }));
-    new Setting(containerEl)
-      .setName(tr('接頭辞が付いた図だけ候補にする'))
-      .setDesc(tr('ON＝下のリストの接頭辞（例：illustration - ○○）で始まる図だけ候補にします。作業中の図やメモの図が一覧に混ざりません。OFF＝Excalidraw と判定した図を全部出します。'))
-      .addToggle((t) => t.setValue(this.plugin.settings.excalidrawPrefixOnly !== false).onChange(async (v) => {
-        this.plugin.settings.excalidrawPrefixOnly = v; await this.plugin.saveSettings(); this.display();
-      }));
-    if (this.plugin.settings.excalidrawPrefixOnly !== false) {
+      .setName(tr('一覧に出す図'))
+      .setDesc(tr('接頭辞が付いた図だけ＝下の欄の接頭辞（例：illustration - ○○）で始まる図だけ出します。作業中の図やメモの図が一覧に混ざりません。図は名前（.excalidraw）か frontmatter の excalidraw-plugin で見つけます。'))
+      .addDropdown((d) => {
+        d.addOption('off', tr('出さない'));
+        d.addOption('prefix', tr('接頭辞が付いた図だけ'));
+        d.addOption('all', tr('全部'));
+        d.setValue(exShow).onChange(async (v) => {
+          this.plugin.settings.includeExcalidraw = v !== 'off';
+          if (v !== 'off') this.plugin.settings.excalidrawPrefixOnly = v === 'prefix';
+          await this.plugin.saveSettings(); this.display();
+        });
+      });
+    if (exShow === 'prefix') {
       new Setting(containerEl)
-        .setName(tr('候補にする図の接頭辞'))
+        .setName(tr('図の接頭辞'))
         .setDesc(tr('1行に1つ書きます（Enterで改行）。ファイル名の「 - 」より前の部分と一致した図だけが候補になります。大文字小文字は区別しません。'))
         .addTextArea((t) => {
           t.setValue((this.plugin.settings.excalidrawPrefixes || []).join('\n'));
@@ -2086,22 +2291,20 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
           });
         });
     }
-    new Setting(containerEl)
-      .setName(tr('Excalidraw の判定'))
-      .setDesc(tr('名前だけ＝ファイル名が .excalidraw / .excalidraw.md のものだけ。名前＋frontmatter＝加えて、frontmatter に excalidraw-plugin を持つノートも Excalidraw として拾う（リネームで .excalidraw が消えた図も見つかる）。'))
-      .addDropdown((d) => d
-        .addOption('frontmatter', tr('名前＋frontmatter'))
-        .addOption('name', tr('名前だけ'))
-        .setValue(this.plugin.settings.excalidrawDetect || 'frontmatter')
-        .onChange(async (v) => {
-          this.plugin.settings.excalidrawDetect = v; await this.plugin.saveSettings();
+    if (exShow !== 'off') {
+      new Setting(containerEl)
+        .setName(tr('図と同じ名前の SVG は出さない'))
+        .setDesc(tr('Excalidraw の図の隣にある同じ名前の SVG（自動書き出しや Mappy への挿入で作られるもの）を、挿入ピッカーに出しません。図の方だけが並びます。管理画面には出ます。'))
+        .addToggle((t) => t.setValue(this.plugin.settings.excalidrawHideSvg !== false).onChange(async (v) => {
+          this.plugin.settings.excalidrawHideSvg = v; await this.plugin.saveSettings();
         }));
-    new Setting(containerEl)
-      .setName(tr('Excalidraw のサムネを表示'))
-      .setDesc(tr('一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。'))
-      .addToggle((t) => t.setValue(this.plugin.settings.excalidrawThumbnails).onChange(async (v) => {
-        this.plugin.settings.excalidrawThumbnails = v; await this.plugin.saveSettings();
-      }));
+      new Setting(containerEl)
+        .setName(tr('図のサムネを表示'))
+        .setDesc(tr('一覧のカードに図の中身を表示します。埋め込み画像を含めて 5MB を超える図は、表示が重くなるためサムネを描かず「5MB超」と表示します。一覧からは消えません。'))
+        .addToggle((t) => t.setValue(this.plugin.settings.excalidrawThumbnails).onChange(async (v) => {
+          this.plugin.settings.excalidrawThumbnails = v; await this.plugin.saveSettings();
+        }));
+    }
 
     new Setting(containerEl).setName(tr('スコープ（任意）')).setHeading();
     containerEl.createEl('p', {
@@ -2130,7 +2333,7 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
     }
 
     if (tab === 'insert') {
-    new Setting(containerEl).setName(tr('挿入の仕方')).setHeading();
+    new Setting(containerEl).setName(tr('共通')).setHeading();
     new Setting(containerEl)
       .setName(tr('一覧の横並び数（デスクトップ）'))
       .setDesc(tr('挿入ピッカーで1行に並べる枚数。少ないほど1枚が大きく見えます。既定 5。'))
@@ -2141,6 +2344,14 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       .setDesc(tr('スマホ版 Obsidian で開いたときの枚数。画面が狭いので少なめに。既定 3。'))
       .addSlider((sl) => sl.setLimits(2, 6, 1).setValue(Math.min(6, Math.max(2, parseInt(this.plugin.settings.pickerColumnsMobile, 10) || 3))).setDynamicTooltip()
         .onChange(async (v) => { this.plugin.settings.pickerColumnsMobile = v; await this.plugin.saveSettings(); }));
+    new Setting(containerEl)
+      .setName(tr('「最近使った」の保持数'))
+      .addText((t) => t.setValue(String(this.plugin.settings.recentLimit)).onChange(async (v) => {
+        const n = parseInt(v, 10); this.plugin.settings.recentLimit = isNaN(n) ? 40 : n; await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl).setName(tr('通常（ノート）')).setHeading();
+    prefixField('notePrefixes', tr('ノートで「画像を挿入する」を開いたときのカテゴリ一覧に効きます。'));
     new Setting(containerEl)
       .setName(tr('挿入形式'))
       .setDesc(tr('トランスクルージョン ![[…]] は埋め込み表示。リンク [[…]] はリンクだけ。'))
@@ -2157,8 +2368,10 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       .addText((t) => t.setValue(this.plugin.settings.defaultWidth).setPlaceholder(tr('例：200')).onChange(async (v) => {
         this.plugin.settings.defaultWidth = v.replace(/[^0-9]/g, ''); await this.plugin.saveSettings();
       }));
+    new Setting(containerEl).setName('Excalidraw').setHeading();
+    prefixField('canvasPrefixes', tr('Excalidraw のキャンバスで「画像を挿入する」を開いたときのカテゴリ一覧に効きます。'));
     new Setting(containerEl)
-      .setName(tr('Excalidraw に置くときの大きさ（接頭辞ごと）'))
+      .setName(tr('置くときの大きさ（接頭辞ごと）'))
       .setDesc(tr('キャンバスに配置する画像の長辺（px）。1行に「接頭辞: 数字」。例：icon: 180。書いていない接頭辞は下の既定に従います。'))
       .addTextArea((t) => {
         const map = this.plugin.settings.excalidrawInsertSizes || {};
@@ -2180,17 +2393,27 @@ class YosukeInsertImageSettingTab extends PluginSettingTab {
       .addText((t) => t.setValue(String(this.plugin.settings.excalidrawInsertSize ?? 0)).setPlaceholder(tr('0＝Excalidraw に任せる')).onChange(async (v) => {
         const n = parseInt(v.replace(/[^0-9]/g, ''), 10); this.plugin.settings.excalidrawInsertSize = isNaN(n) ? 0 : n; await this.plugin.saveSettings();
       }));
+    new Setting(containerEl).setName('Mappy').setHeading();
     new Setting(containerEl)
-      .setName(tr('「最近使った」の保持数'))
-      .addText((t) => t.setValue(String(this.plugin.settings.recentLimit)).onChange(async (v) => {
-        const n = parseInt(v, 10); this.plugin.settings.recentLimit = isNaN(n) ? 40 : n; await this.plugin.saveSettings();
+      .setName(tr('Mappy で使う'))
+      .setDesc(tr('Mappy（マインドマップ）の画面でも画像を挿入できるようにします。選んだノードの編集を開いて ![[…]] を入れます（確定は Enter）。'))
+      .addToggle((t) => t.setValue(this.plugin.settings.mappyEnabled).onChange(async (v) => {
+        this.plugin.settings.mappyEnabled = v; await this.plugin.saveSettings(); this.display();
       }));
-
-    prefixSection(tr('挿入ピッカーの接頭辞'), 'insertPrefixMode', 'insertPrefixWhitelist', tr('「画像を挿入する」のカテゴリ一覧に効きます。'));
+    if (this.plugin.settings.mappyEnabled) {
+      prefixField('mappyPrefixes', tr('Mappy の画面で「画像を挿入する」を開いたときのカテゴリ一覧に効きます。'));
+      new Setting(containerEl)
+        .setName(tr('仮の題名を消して入れる'))
+        .setDesc(tr('「画像を挿入する」で、ノードの題名が Mappy の仮の題名（トピック／メイントピック／サブトピック）のままなら、題名を消して画像だけのノードにします。「選んだノードの中に画像を入れる」では題名を残します。'))
+        .addToggle((t) => t.setValue(this.plugin.settings.mappyReplaceDefaultTitle).onChange(async (v) => {
+          this.plugin.settings.mappyReplaceDefaultTitle = v; await this.plugin.saveSettings();
+        }));
+    }
     }
 
     if (tab === 'manager') {
-    prefixSection(tr('管理画面の接頭辞'), 'prefixMode', 'prefixWhitelist', tr('「画像を管理する」の上部チップに効きます。'));
+    new Setting(containerEl).setName(tr('管理画面の接頭辞')).setHeading();
+    prefixField('managerPrefixes', tr('「画像を管理する」の上部チップに効きます。'));
 
     new Setting(containerEl).setName(tr('カードと変換')).setHeading();
     new Setting(containerEl)
