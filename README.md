@@ -22,7 +22,7 @@ For [Mappy](https://github.com/hiroyaiizuka/Mappy), the mind map plugin by Hiroy
 - **Mappy: Insert image inside the selected node** adds the image on the line below the title and keeps the title.
 - Excalidraw drawings are inserted as an SVG of that drawing only (exported next to it; up to 5 MB including embedded images).
 - The categories shown in Mappy can be set separately from notes (e.g. only thumbnails and icons).
-- Mappy has no public API, so this works by reading Mappy's screen (the canvas and the node editor) and typing into it. Mappy's files and logic are not touched. A Mappy update may break this until Insert Image Plus is fixed — if that happens, please report it here, not to Mappy.
+- This works on Mappy's screen (the canvas and the node editor), the same way you would type `![[` yourself. Mappy's files and logic are not touched. A Mappy update may break this until Insert Image Plus is fixed — if that happens, please report it here, not to Mappy.
 
 ### Manager view
 - Command **Manage images** or the ribbon gallery icon opens a tab.
@@ -86,7 +86,7 @@ Hiroya Iizuka さんのマインドマッププラグイン [Mappy](https://gith
 - 「Mappy：選んだノードの中に画像を入れる」：題名を残し、題名の下の段に入れます。
 - Excalidraw の図は、その図だけを SVG に書き出して入れます（図の隣に作成・埋め込み画像込みで 5MB まで）。
 - Mappy で出すカテゴリは、ノートとは別に絞れます（例：サムネとアイコンだけ）。
-- Mappy には公開の入口が無いため、Mappy の画面（キャンバスとノードの編集欄）を読んで文字を入れる仕組みです。Mappy のファイルや処理には触りません。Mappy の更新で動かなくなることがあり、そのときはこちらで直します。不具合は Mappy ではなく、このリポジトリへお知らせください。
+- Mappy の画面（キャンバスとノードの編集欄）で、手で `![[` と打つのと同じように文字を入れる仕組みです。Mappy のファイルや処理には触りません。Mappy の更新で動かなくなることがあり、そのときはこちらで直します。不具合は Mappy ではなく、このリポジトリへお知らせください。
 
 ### 管理画面
 - コマンド「画像を管理する」またはリボンのギャラリーアイコンでタブが開きます。
