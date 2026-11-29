@@ -52,7 +52,10 @@ Reference counts come from Obsidian's link index (`[[ ]]`, `![[ ]]`, `[]()` in M
 
 Rename and Move require Obsidian's **Files & Links → Automatically update internal links** to be on; otherwise the buttons are disabled to avoid breaking links.
 
-## Install (manual, until listed)
+## Install
+In Obsidian, open **Settings → Community plugins → Browse**, search for **Insert Image Plus**, then install and enable it. ([Plugin page](https://community.obsidian.md/plugins/insert-image-plus))
+
+### Manual install
 1. Create `<vault>/.obsidian/plugins/insert-image-plus/`.
 2. Copy `main.js`, `manifest.json`, `styles.css` from the [latest release](https://github.com/yosukedesign/insert-image-plus/releases/latest) into it.
 3. Reload Obsidian and enable **Insert Image Plus** under Community plugins.
